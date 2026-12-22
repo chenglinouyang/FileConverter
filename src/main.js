@@ -1,3 +1,5 @@
+const { invoke } = window.__TAURI__.core;
+
 const dropZone = document.getElementById("dropZone");
 const fileInput = document.getElementById("fileInput");
 const output = document.getElementById("output");
@@ -35,8 +37,15 @@ dropZone.addEventListener('drop', (e) => {
   }
 });
 
-function handleLocalFile(file){
-  const tempUrl = URL.createObjectURL(file);
-  output.innerHTML = `File: <strong> ${file.name} </strong> <br> Temporary Browser URL: <a href="${tempUrl}" target="_blank">${tempUrl}</a>`;
+async function handleLocalFile(file){
+  const buffer = await file.arrayBuffer();
+  const bytes = Array.from(new Uint8Array(buffer));
+  console.log("test")
+  const results = await invoke('analyze_file', {
+    name: file.name, 
+    data: bytes
+  });
+
+  output.textContent = results
 
 }
