@@ -1,15 +1,34 @@
-#[tauri::command]
-fn analyze_file(name: String, data: Vec<u8>) -> String {
-    println!("File name {}", name);
-    println!("File size: {} bytes", data.len());
+mod analysis;
+mod conversion_hub;
+mod converters;
 
-    format!("Received {} ({} bytes)", name, data.len())
+#[derive(serde::Serialize)]
+struct AnalysisResult {
+    file: analysis::FileInfo, 
+    conversion_options: Vec<&'static str>,
 }
+
+#[tauri::command]
+fn analyze_file(name: String, data: Vec<u8>) -> AnalysisResult {
+    let file = analysis::analyze_file(name, &data);
+    let options = conversion_hub::supported_conversions(&data);
+    
+    println!("File name: {}", file.name);
+    println!("File size: {} bytes", file.size);
+    println!("File extension: {}", file.extension);
+    println!("MIME type: {}", file.mime_type);
+    println!("Conversion options: {:?}", options);
+
+    AnalysisResult {
+        file, 
+        conversion_options: options,
+    }
+}
+
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![analyze_file])
         .run(tauri::generate_context!())
