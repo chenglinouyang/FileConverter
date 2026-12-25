@@ -1,22 +1,33 @@
-// Shared conversion settngs 
+// Purpose: Defines the shared data structures and enumerations that are used throughout the file conversion system
 
-#[derive(serde::Serialize)]
+use serde::{Serialize, Deserialize};
+
+#[derive(Debug, Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversionMode {
+    Auto,
+    Lossy, 
+    Lossless,
+}
+
+#[derive(Debug, Serialize)]
 pub struct ConversionOption {
-    pub extension: String, 
-    pub engine: String, 
-    pub supports_lossless: bool, 
-    pub supports_lossy: bool,
-    pub supports_quality: bool,
-    pub supports_resize: bool,
+    pub target_format: &'static str, 
+    pub supported_modes: Vec<ConversionMode>,
 }
 
-#[derive(serde::Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct ConversionSettings {
-    pub output_format: String, 
-    pub lossless: Option<bool>, 
+    pub input_path: String, 
+    pub output_path: String, 
+    pub target_format: String, 
+    pub mode: ConversionMode, 
     pub quality: Option<u8>, 
-    pub width: Option<u32>,
-    pub height: Option<u32>,
-    pub bitrate: Option<u32>,
 }
 
+#[derive(Debug, Serialize)]
+pub struct ConversionResult {
+    pub output_path: String, 
+    pub output_size: u64,
+    pub output_format: String,
+}

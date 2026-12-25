@@ -1,14 +1,26 @@
 //Determine what the file(s) can be converted into.
 
 use crate::converters;
+use crate::models::{ConversionOption, ConversionMode};
 
-pub fn supported_conversions(data: &[u8]) -> Vec<&'static str> {
+pub fn supported_conversions(data: &[u8]) -> Vec<ConversionOption> {
+    let mut formats = Vec::new();
+
+    formats.extend(
+        converters::image::supported_conversions(data)
+    );
+
+    formats.sort_unstable();
+    formats.dedup();
+
     let mut options = Vec::new();
 
-    options.extend(converters::image::supported_conversions(data));
-
-    options.sort_unstable();
-    options.dedup();
+    for format in formats {
+        options.push(ConversionOption {
+            target_format: format,
+            supported_modes: vec![ConversionMode::Auto],
+        });
+    }
 
     options
 }

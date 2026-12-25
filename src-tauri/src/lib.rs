@@ -1,11 +1,12 @@
 mod analysis;
 mod conversion_hub;
 mod converters;
+mod models;
 
 #[derive(serde::Serialize)]
 struct AnalysisResult {
     file: analysis::FileInfo,
-    conversion_options: Vec<&'static str>,
+    conversion_options: Vec<models::ConversionOption>,
 }
 
 #[tauri::command]
