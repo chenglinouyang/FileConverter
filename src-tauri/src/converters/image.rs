@@ -5,9 +5,7 @@ pub fn supported_conversions(data: &[u8]) -> Vec<&'static str> {
         if file_format.reading_enabled() {
             return ImageFormat::all()
                 .filter(|format| format.writing_enabled())
-                .filter_map(|format| {
-                    format.extensions_str().first().copied()
-                })
+                .filter_map(|format| format.extensions_str().first().copied())
                 .collect();
         }
     }
