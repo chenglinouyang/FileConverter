@@ -1,51 +1,83 @@
-const { invoke } = window.__TAURI__.core;
+const {invoke} = window.__TAURI__.core;
+const {listen} = window.__TAURI__.event;
+const {open} = window.__TAURI__.dialog;
 
 const dropZone = document.getElementById("dropZone");
-const fileInput = document.getElementById("fileInput");
 const output = document.getElementById("output");
 
-dropZone.addEventListener('click', () => fileInput.click());
+//Click to select a file part
+dropZone.addEventListener("click", async () => {
+  try{
+    const path = await open({
+      multiple: false,
+      directory: false
+    });
 
-fileInput.addEventListener('change', (e) => {
-  if(e.target.files.length) {
-    handleLocalFile(e.target.files[0]);
-  }
-});
-
-dropZone.addEventListener('dragover', (e) => {
-  e.preventDefault();
-  dropZone.classList.add('dragover');
-});
-
-dropZone.addEventListener('dragleave', () => {
-  dropZone.classList.remove('dragover');
-});
-
-dropZone.addEventListener('drop', (e) => {
-  e.preventDefault();
-  dropZone.classList.remove('dragover');
-
-  if(e.dataTransfer.files.length > 0) {
-    handleLocalFile(e.dataTransfer.files[0]);
-  }
-
-  else {
-    const droppedUrl = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
-    if(droppedUrl) {
-      output.textContent = `Web URL captured: ${droppedUrl}`;
+    if (path) {
+      await handleLocalFile(path);
     }
+  } catch (error) {
+    output.textContent = `Error: &{error}`;
   }
 });
 
-async function handleLocalFile(file){
-  const buffer = await file.arrayBuffer();
-  const bytes = Array.from(new Uint8Array(buffer));
-  console.log("test")
-  const results = await invoke('analyze_file', {
-    name: file.name, 
-    data: bytes
-  });
+// File enters the window
+listen("tauri://drag-enter", (event) => {
+    console.log("Drag entered:", event.payload);
+    dropZone.classList.add("dragover");
+});
 
-  output.textContent = results
+// File moves within the window
+listen("tauri://drag-over", (event) => {
+    dropZone.classList.add("dragover");
+});
 
+// File leaves the window
+listen("tauri://drag-leave", (event) => {
+    console.log("Drag left");
+    dropZone.classList.remove("dragover");
+});
+
+// File is dropped
+listen("tauri://drag-drop", async (event) => {
+    console.log("File dropped:", event.payload);
+
+    dropZone.classList.remove("dragover");
+
+    const paths = event.payload.paths;
+
+    if (paths.length > 0) {
+        console.log("File path:", paths[0]);
+        await handleLocalFile(paths[0]);
+    }
+}).then(() => {
+    console.log("Drop listener registered");
+}).catch((error) => {
+    console.error("Listener registration failed:", error);
+});
+
+async function handleLocalFile(path) {
+  try {
+    console.log("File path:", path);
+
+    const result = await invoke("analyze_file", {
+      path: path
+    });
+
+    console.log(result);
+
+    output.textContent = 
+      `File: ${result.file.name}
+      Path: ${result.file.path}
+      Size: ${result.file.size} bytes
+      Extension: ${result.file.extension}
+      MIME Type: ${result.file.mime_type}
+      Options: ${result.conversion_options
+        .map(option => option.target_format)
+        .join(", ")}`;
+
+  } catch (error) {
+    console.error(error);
+    output.textContent = `Error: ${error}`;
+  }
 }
