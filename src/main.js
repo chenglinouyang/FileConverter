@@ -1,13 +1,37 @@
-const {invoke} = window.__TAURI__.core;
-const {listen} = window.__TAURI__.event;
-const {open} = window.__TAURI__.dialog;
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+const { open, save } = window.__TAURI__.dialog;
 
+//screens
+const dropScreen = document.getElementById("dropScreen");
+const conversionScreen = document.getElementById("conversionScreen");
+
+//buttons
 const dropZone = document.getElementById("dropZone");
+const backButton = document.getElementById("backButton");
+const convertButton = document.getElementById("convertButton");
+
+//file information
+const fileName = document.getElementById("fileName");
+const fileDetails = document.getElementById("fileDetails");
 const output = document.getElementById("output");
 
-//Click to select a file part
-dropZone.addEventListener("click", async () => {
-  try{
+//Conversion settings
+const conversionForm = document.getElementById("conversionForm");
+const formatSelect = document.getElementById("formatSelect");
+const modeSection = document.getElementById("modeSection");
+const modeSelect = document.getElementById("modeSelect");
+const qualitySection = document.getElementById("qualitySection");
+const qualityInput = document.getElementById("qualityInput");
+
+//application state
+let currentFile = null;
+let conversionOptions = [];
+let busy = false;
+
+//click to select a file
+dropZone.addEventListener("click", () => {
+  runTask(async () => {
     const path = await open({
       multiple: false,
       directory: false
@@ -16,68 +40,245 @@ dropZone.addEventListener("click", async () => {
     if (path) {
       await handleLocalFile(path);
     }
-  } catch (error) {
-    output.textContent = `Error: &{error}`;
+  });
+});
+
+//drag enters
+listen("tauri://drag-enter", () => {
+  if (!dropScreen.hidden && !busy) {
+    dropZone.classList.add("dragover");
   }
 });
 
-// File enters the window
-listen("tauri://drag-enter", (event) => {
-    console.log("Drag entered:", event.payload);
-    dropZone.classList.add("dragover");
+//drag leaves
+listen("tauri://drag-leave", () => {
+  dropZone.classList.remove("dragover");
 });
 
-// File moves within the window
-listen("tauri://drag-over", (event) => {
-    dropZone.classList.add("dragover");
-});
+//file dropped
+listen("tauri://drag-drop", (event) => {
+  dropZone.classList.remove("dragover");
 
-// File leaves the window
-listen("tauri://drag-leave", (event) => {
-    console.log("Drag left");
-    dropZone.classList.remove("dragover");
-});
+  if (dropScreen.hidden || busy) {
+    return;
+  }
 
-// File is dropped
-listen("tauri://drag-drop", async (event) => {
-    console.log("File dropped:", event.payload);
+  const paths = event.payload.paths;
 
-    dropZone.classList.remove("dragover");
+  if (paths.length > 1) {
+    output.textContent = "Please select one file at a time.";
+    return;
+  }
 
-    const paths = event.payload.paths;
-
-    if (paths.length > 0) {
-        console.log("File path:", paths[0]);
-        await handleLocalFile(paths[0]);
-    }
-}).then(() => {
-    console.log("Drop listener registered");
-}).catch((error) => {
-    console.error("Listener registration failed:", error);
+  if (paths.length === 1) {
+    runTask(() => handleLocalFile(paths[0]));
+  }
 });
 
 async function handleLocalFile(path) {
+  output.textContent = "Analyzing file...";
+
+  const result = await invoke("analyze_file", {
+    path: path
+  });
+
+  currentFile = result.file;
+  conversionOptions = result.conversion_options;
+
+  console.log(result);
+
+  if (conversionOptions.length === 0) {
+    output.textContent = "No supported conversions found.";
+    return;
+  }
+
+  //display file information
+  fileName.textContent = currentFile.name;
+
+  fileDetails.textContent =
+    `${currentFile.extension.toUpperCase()} · ` +
+    `${currentFile.size.toLocaleString()} bytes`;
+
+  //clear previous format options
+  formatSelect.replaceChildren();
+
+  formatSelect.add(
+    new Option("Choose a format", "")
+  );
+
+  //populate supported target formats
+  for (const option of conversionOptions) {
+    formatSelect.add(
+      new Option(
+        option.target_format.toUpperCase(),
+        option.target_format
+      )
+    );
+  }
+
+  updateSettings();
+
+  //switch screens
+  dropScreen.hidden = true;
+  conversionScreen.hidden = false;
+
+  output.textContent = "";
+}
+
+formatSelect.addEventListener("change", updateSettings);
+
+modeSelect.addEventListener("change", updateQuality);
+
+function getSelectedOption() {
+  return conversionOptions.find(option =>
+    option.target_format === formatSelect.value
+  );
+}
+
+function updateSettings() {
+  const selected = getSelectedOption();
+
+  modeSelect.replaceChildren();
+  qualityInput.value = "";
+
+  if (!selected) {
+    modeSection.hidden = true;
+    qualitySection.hidden = true;
+    return;
+  }
+
+  //populate supported conversion modes
+  for (const mode of selected.supported_modes) {
+    modeSelect.add(
+      new Option(
+        mode.charAt(0).toUpperCase() + mode.slice(1),
+        mode
+      )
+    );
+  }
+
+  //prefer Auto when available
+  if (selected.supported_modes.includes("auto")) {
+    modeSelect.value = "auto";
+  }
+
+  //only show the dropdown if there is a choice
+  modeSection.hidden = selected.supported_modes.length <= 1;
+
+  updateQuality();
+}
+
+function updateQuality() {
+  const selected = getSelectedOption();
+
+  qualitySection.hidden =
+    !selected?.supports_quality ||
+    modeSelect.value === "lossless";
+
+  if (qualitySection.hidden) {
+    qualityInput.value = "";
+  }
+}
+
+conversionForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+
+  runTask(convertFile);
+});
+
+async function convertFile() {
+  const selected = getSelectedOption();
+
+  if (!currentFile || !selected) {
+    return;
+  }
+
+  const format = selected.target_format;
+
+  //remove original file extension
+  const baseName = currentFile.name.replace(/\.[^.]+$/, "");
+
+  //ask user where to save the converted file
+  const outputPath = await save({
+    defaultPath: `${baseName}_converted.${format}`,
+    filters: [
+      {
+        name: format.toUpperCase(),
+        extensions: [format]
+      }
+    ]
+  });
+
+  if (!outputPath) {
+    return;
+  }
+
+  if (!outputPath.toLowerCase().endsWith(`.${format.toLowerCase()}`)) {
+    throw new Error(`Output filename must end with .${format}`);
+  }
+
+  //blank quality means use the Rust default
+  let quality = null;
+
+  if (!qualitySection.hidden && qualityInput.value !== "") {
+    quality = Number(qualityInput.value);
+  }
+
+  const settings = {
+    input_path: currentFile.path,
+    output_path: outputPath,
+    target_format: format,
+    mode: modeSelect.value,
+    quality: quality
+  };
+
+  console.log(settings);
+
+  output.textContent = "Converting file...";
+
+  const result = await invoke("convert_file", {
+    settings: settings
+  });
+
+  output.textContent =
+    `Conversion completed!\n` +
+    `Saved to: ${result.output_path}\n` +
+    `Size: ${result.output_size.toLocaleString()} bytes`;
+}
+
+backButton.addEventListener("click", () => {
+  currentFile = null;
+  conversionOptions = [];
+
+  conversionForm.reset();
+
+  output.textContent = "";
+
+  conversionScreen.hidden = true;
+  dropScreen.hidden = false;
+});
+
+async function runTask(task) {
+  if (busy) {
+    return;
+  }
+
+  busy = true;
+
+  dropZone.disabled = true;
+  backButton.disabled = true;
+  convertButton.disabled = true;
+
   try {
-    console.log("File path:", path);
-
-    const result = await invoke("analyze_file", {
-      path: path
-    });
-
-    console.log(result);
-
-    output.textContent = 
-      `File: ${result.file.name}
-      Path: ${result.file.path}
-      Size: ${result.file.size} bytes
-      Extension: ${result.file.extension}
-      MIME Type: ${result.file.mime_type}
-      Options: ${result.conversion_options
-        .map(option => option.target_format)
-        .join(", ")}`;
-
+    await task();
   } catch (error) {
     console.error(error);
     output.textContent = `Error: ${error}`;
+  } finally {
+    busy = false;
+
+    dropZone.disabled = false;
+    backButton.disabled = false;
+    convertButton.disabled = false;
   }
 }

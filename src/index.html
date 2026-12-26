@@ -1,22 +1,75 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="stylesheet" href="styles.css" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Tauri App</title>
-  </head>
 
-  <body>
+<head>
+  <meta charset="UTF-8" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tauri App</title>
+  <script src="main.js" defer></script>
+</head>
 
-    <h1>File Converter</h1>
+<body>
 
-    <div class="dropZone" id="dropZone">
-      <span class="dropZoneText">Drop files here or click to upload</span>
-      <div class="fileList" id="fileList"></div>
-    </div>
-    <p id="output"></p>
+  <main>
+    <h1>FileConverter</h1>
 
-  </body>
-  <script type="module" src="main.js"></script>
+    <section id="dropScreen">
+      <button id="dropZone" type="button">
+        <strong>Drag and drop your file</strong>
+        <span>or click to browse</span>
+      </button>
+    </section>
+
+    <section id="conversionScreen" hidden>
+      <button id="backButton" types="button">
+        ← Choose another file
+      </button>
+
+      <h2 id="fileName"></h2>
+      <p id="fileDetails"></p>
+
+      <form id="conversionForm">
+
+        <label for="formatSelect">
+          Convert to
+        </label>
+
+        <select id="formatSelect" required></select>
+
+        <div id="modeSection" hidden>
+          <label for="modeSelect">
+            Conversion mode
+          </label>
+
+          <select id="modeSelect"></select>
+        </div>
+
+        <div id="qualitySection" hidden>
+          <label for="qualityInput">
+            Quality (optional)
+          </label>
+
+          <input 
+            id="qualityInput" 
+            type="number" 
+            min="1" 
+            max="100" 
+            step="1"  
+            placeholder="Default:85"
+          >
+          <small>
+            Enter a value between 1 and 100
+          </small>
+        </div>
+
+        <button id="convertButton" type="submit">
+          Convert
+        </button>
+      </form>
+    </section>
+    <pre id="output" aria-live="polite"></pre>
+  </main>
+
+</body>
 </html>
