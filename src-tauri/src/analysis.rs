@@ -1,9 +1,9 @@
 //Purpose: Identifying and extracting information about the file(s) that is drag into the text. Extracts information such as file extension, MIME type, file sizes, image dimension, page counts (pdf), video duration, audio bitrate...
 
-use std::path::Path;
 use std::fs;
 use std::fs::File;
 use std::io::Read;
+use std::path::Path;
 
 #[derive(serde::Serialize)]
 pub struct FileInfo {
@@ -47,21 +47,15 @@ pub fn analyze_file(path: &str) -> Result<(FileInfo, Vec<u8>), String> {
 
     //Detect file type using its contents
     let (extension, mime_type) = match infer::get(&header) {
-        Some(kind) => (
-            kind.extension().to_string(),
-            kind.mime_type().to_string(),
-        ),
+        Some(kind) => (kind.extension().to_string(), kind.mime_type().to_string()),
 
-        None => (
-            "Unknown".to_string(),
-            "Unknown".to_string(),
-        ),
+        None => ("Unknown".to_string(), "Unknown".to_string()),
     };
 
-    let info = FileInfo{
-        name, 
+    let info = FileInfo {
+        name,
         path: path.to_string(),
-        size, 
+        size,
         extension,
         mime_type,
     };

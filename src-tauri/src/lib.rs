@@ -11,7 +11,7 @@ struct AnalysisResult {
 
 #[tauri::command]
 fn analyze_file(path: String) -> Result<AnalysisResult, String> {
-    let(file, header) = analysis::analyze_file(&path)?;
+    let (file, header) = analysis::analyze_file(&path)?;
     let options = conversion_hub::supported_conversions(&header);
 
     println!("File name: {}", file.name);
@@ -27,12 +27,19 @@ fn analyze_file(path: String) -> Result<AnalysisResult, String> {
     })
 }
 
+#[tauri::command]
+fn convert_file(
+    settings: models::ConversionSettings
+) -> Result<models::ConversionResult, String> {
+    conversion_hub::convert(&settings)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![analyze_file])
+        .invoke_handler(tauri::generate_handler![analyze_file, convert_file])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
