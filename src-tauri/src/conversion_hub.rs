@@ -1,25 +1,23 @@
-//Determine what the file(s) can be converted into.
+//collects all the available conversino capabilities and route conversion requests to the appropriate converter.
 
 use crate::converters;
-use crate::models::{ConversionMode, ConversionOption, ConversionSettings, ConversionResult};
+
+use crate::models:: {
+    ConversionOption, 
+    ConversionSettings,
+    ConversionResult,
+};
 
 pub fn supported_conversions(data: &[u8]) -> Vec<ConversionOption> {
-    let mut formats = Vec::new();
-
-    formats.extend(converters::image::supported_conversions(data));
-
-    formats.sort_unstable();
-    formats.dedup();
-
     let mut options = Vec::new();
 
-    for format in formats {
-        options.push(ConversionOption {
-            target_format: format,
-            supported_modes: vec![ConversionMode::Auto],
-            supports_quality: matches!(format, "jpg" | "jpeg"),
-        });
-    }
+    options.extend(converters::image::supported_conversions(data));
+    //options.extend(converters::video::supported_conversion(data));
+    //so on so forth
+
+    options.sort_unstable_by(|a,b| {
+        a.target_format.cmp(b.target_format)
+    });
 
     options
 }

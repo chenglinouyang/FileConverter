@@ -63,6 +63,23 @@
           </small>
         </div>
 
+        <div id="compressionSection" hidden>
+          <label for="compressionSelect">
+            Compression level (optional)
+          </label>
+
+          <select id="compressionSelect">
+            <option value="">Use default</option>
+            <option value="fast">Fast</option>
+            <option value="standard">Standard</option>
+            <option value="best">Best</option>
+          </select>
+
+          <small>
+            Higher compression may produce a smaller file but take longer to encode.
+          </small>
+        </div>
+
         <button id="convertButton" type="submit">
           Convert
         </button>

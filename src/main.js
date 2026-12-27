@@ -23,6 +23,8 @@ const modeSection = document.getElementById("modeSection");
 const modeSelect = document.getElementById("modeSelect");
 const qualitySection = document.getElementById("qualitySection");
 const qualityInput = document.getElementById("qualityInput");
+const compressionSection = document.getElementById("compressionSection");
+const compressionSelect = document.getElementById("compressionSelect");
 
 //application state
 let currentFile = null;
@@ -141,6 +143,9 @@ function updateSettings() {
   modeSelect.replaceChildren();
   qualityInput.value = "";
 
+  compressionSelect.value = "";
+  compressionSection.hidden = !selected?.supports_compression;
+
   if (!selected) {
     modeSection.hidden = true;
     qualitySection.hidden = true;
@@ -151,7 +156,9 @@ function updateSettings() {
   for (const mode of selected.supported_modes) {
     modeSelect.add(
       new Option(
-        mode.charAt(0).toUpperCase() + mode.slice(1),
+        mode === "lossless"
+          ? "Lossless (pixels only)"
+          : mode.charAt(0).toUpperCase() + mode.slice(1),
         mode
       )
     );
@@ -229,7 +236,12 @@ async function convertFile() {
     output_path: outputPath,
     target_format: format,
     mode: modeSelect.value,
-    quality: quality
+    quality: quality,
+    compression: 
+      compressionSection.hidden ||
+      compressionSelect.value === ""
+        ? null
+        : compressionSelect.value
   };
 
   console.log(settings);
