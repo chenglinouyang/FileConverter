@@ -25,6 +25,8 @@ const qualitySection = document.getElementById("qualitySection");
 const qualityInput = document.getElementById("qualityInput");
 const compressionSection = document.getElementById("compressionSection");
 const compressionSelect = document.getElementById("compressionSelect");
+const speedSection = document.getElementById("speedSection");
+const speedInput = document.getElementById("speedInput");
 
 //application state
 let currentFile = null;
@@ -140,6 +142,12 @@ function getSelectedOption() {
 function updateSettings() {
   const selected = getSelectedOption();
 
+  speedInput.value = "";
+  speedSection.hidden = selected?.default_speed == null;
+  speedInput.placeholder = selected?.default_speed != null
+    ? `Default: ${selected.default_speed}`
+    : "Use default";
+
   modeSelect.replaceChildren();
   qualityInput.value = "";
 
@@ -184,6 +192,18 @@ function updateQuality() {
 
   if (qualitySection.hidden) {
     qualityInput.value = "";
+  }
+
+  if (
+    modeSelect.value === "auto" &&
+    selected?.supported_modes.includes("lossless") &&
+    selected?.supported_modes.includes("lossy")
+  ) {
+    qualityInput.placeholder = "Blank = lossless";
+  } else {
+    qualityInput.placeholder = selected?.default_quality != null
+      ? `Default: ${selected.default_quality}`
+      : "use default";
   }
 }
 
@@ -241,7 +261,13 @@ async function convertFile() {
       compressionSection.hidden ||
       compressionSelect.value === ""
         ? null
-        : compressionSelect.value
+        : compressionSelect.value,
+
+    speed:
+      speedSection.hidden ||
+      speedInput.value === ""
+        ? null
+        : Number(speedInput.value)
   };
 
   console.log(settings);

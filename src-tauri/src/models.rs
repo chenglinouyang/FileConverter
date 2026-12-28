@@ -24,6 +24,8 @@ pub struct ConversionOption {
     pub supported_modes: Vec<ConversionMode>,
     pub supports_quality: bool,
     pub supports_compression: bool,
+    pub default_quality: Option<u8>,
+    pub default_speed: Option<u8>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -34,6 +36,7 @@ pub struct ConversionSettings {
     pub mode: ConversionMode,
     pub quality: Option<u8>,
     pub compression: Option<CompressionLevel>,
+    pub speed: Option<u8>,
 }
 
 #[derive(Debug, Serialize)]

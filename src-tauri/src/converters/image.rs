@@ -1,6 +1,7 @@
 use ::image::{ImageFormat, ImageReader, DynamicImage};
 use ::image::codecs::jpeg::JpegEncoder;
 use ::image::codecs::png::{PngEncoder, CompressionType, FilterType,};
+use ::image::codecs::avif::AvifEncoder;
 
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
@@ -25,13 +26,19 @@ fn format_capabilities(
         .copied()?;
 
     let supported_modes = match format {
-        ImageFormat::Jpeg => vec![
+        ImageFormat::Jpeg | ImageFormat::Avif => vec![
             ConversionMode::Auto,
             ConversionMode::Lossy,
         ],
 
-        ImageFormat::Png | ImageFormat::WebP => vec![
+        ImageFormat::Png => vec![
             ConversionMode::Auto,
+            ConversionMode::Lossless,
+        ],
+
+        ImageFormat::WebP => vec![
+            ConversionMode::Auto,
+            ConversionMode::Lossy,
             ConversionMode::Lossless,
         ],
 
@@ -39,12 +46,25 @@ fn format_capabilities(
             ConversionMode::Auto,
         ],
     };
+
+    let default_quality = match format {
+        ImageFormat::Jpeg | ImageFormat::WebP => Some(85),
+        ImageFormat::Avif => Some(80),
+        _ => None, 
+    };
+
+    let default_speed = match format {
+        ImageFormat::Avif => Some(4),
+        _ => None,
+    };
     
     Some(ConversionOption { 
         target_format: extension,
         supported_modes,
-        supports_quality: format == ImageFormat::Jpeg,
+        supports_quality: default_quality.is_some(),
         supports_compression: format == ImageFormat::Png,
+        default_quality,
+        default_speed,
     })
 }
 
@@ -114,6 +134,10 @@ pub fn convert(
             return Err("Quality contorl is not supported for this".to_string());
         }
 
+        if settings.mode == ConversionMode::Lossless {
+            return Err("Quality adjustment is not supported in lossless mode".to_string());
+        }
+
         if quality == 0 || quality > 100  {
             return Err("Quality must be between 1 and 100".to_string());
         }
@@ -123,6 +147,16 @@ pub fn convert(
     if settings.compression.is_some() && !capabilities.supports_compression {
         return Err("Compression control is not supported for this format".to_string())
     };
+
+    //validate encoding speed
+    if let Some(speed) = settings.speed {
+        if capabilities.default_speed.is_none() {
+            return Err("Encoding speed control is not supported for this format".to_string());
+        }
+        if speed == 0 || speed > 10 {
+            return Err("Encoding speed must be between 1 and 10".to_string());
+        }
+    }
 
     // read and decode the original image
     let img = ImageReader::open(&settings.input_path)
@@ -149,7 +183,7 @@ pub fn convert(
 
             let mut encoder = JpegEncoder::new_with_quality(&mut writer, quality);
             
-            encoder.encode_image(&img.to_rgb8())
+            encoder.encode_image(&img.to_rgb8()).map_err(|e| e.to_string())
         }
 
         //PNG with adjustable compression
@@ -164,21 +198,48 @@ pub fn convert(
 
                     let encoder = PngEncoder::new_with_quality(&mut writer, compression, FilterType::Adaptive,);
 
-                    img.write_with_encoder(encoder)
+                    img.write_with_encoder(encoder).map_err(|e| e.to_string())
                 }
 
-                None => img.write_to(&mut writer, target_format),
+                None => img.write_to(&mut writer, target_format).map_err(|e| e.to_string()),
             }
         }
 
+        ImageFormat::WebP => {
+            let use_lossy = settings.mode == ConversionMode::Lossy || (settings.mode == ConversionMode::Auto && settings.quality.is_some());
+
+            if use_lossy {
+                let quality = settings.quality.unwrap_or(85);
+
+                encode_lossy_webp(
+                    &img,
+                    &mut writer,
+                    quality,
+                )
+            } else {
+                img.write_to(&mut writer, target_format).map_err(|e| e.to_string())
+            }
+        }
+
+        ImageFormat::Avif => {
+            let quality = settings.quality.unwrap_or(80);
+            let speed = settings.speed.unwrap_or(4);
+
+            let encoding = AvifEncoder::new_with_speed_quality(
+                &mut writer, 
+                speed, 
+                quality,
+            );
+
+            img.write_with_encoder(encoding).map_err(|e| e.to_string())
+        }
+
         //all other supported img formats
-        _ => img.write_to(&mut writer, target_format),
+        _ => img.write_to(&mut writer, target_format).map_err(|e| e.to_string()),
     };
 
     //handle encoding and writing errors
-    let result = result
-        .map_err(|e| e.to_string())
-        .and_then(|_| writer.flush().map_err(|e| e.to_string()));
+    let result = result.and_then(|_| writer.flush().map_err(|e| e.to_string()));
 
     drop(writer);
 
@@ -213,3 +274,35 @@ pub fn convert(
         output_format: settings.target_format.clone(),
     })
 }
+
+fn encode_lossy_webp(
+    img: &DynamicImage,
+    writer: &mut impl Write,
+    quality: u8,
+) -> Result<(), String> {
+    //validiating image dimension
+    if img.width() == 0 || img.height() == 0 || img.width() > 16383 || img.height() > 16383
+    {
+        return Err("Unsupported WebP image dimensions".to_string());
+    }
+    //convert to 8-bit RGBA pixels
+    let rgba = img.to_rgba8();
+
+    //create WebP encoder
+    let encoder = ::webp::Encoder::from_rgba(
+        rgba.as_raw(),
+        rgba.width(),
+        rgba.height(),
+    );
+
+    //lossy webp encoding
+    let encoded = encoder
+        .encode_simple(false, quality as f32)
+        .map_err(|e| format!("WebP encoding failed: {:?}", e))?;
+
+    //write encoded data to the ouput file
+    writer.write_all(&encoded).map_err(|e| e.to_string())?;
+
+    Ok(())
+} 
+
