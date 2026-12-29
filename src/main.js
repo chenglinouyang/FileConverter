@@ -30,6 +30,16 @@ const speedSection = document.getElementById("speedSection");
 const speedInput = document.getElementById("speedInput");
 const targetSizeSection = document.getElementById("targetSizeSection");
 const targetSizeInput = document.getElementById("targetSizeInput");
+const resizeSection = document.getElementById("resizeSection");
+const resizeMethod = document.getElementById("resizeMethod");
+const resizeDimensionsSection = document.getElementById("resizeDimensionsSection");
+const resizePercentageSection = document.getElementById("resizePercentageSection");
+const resizeFilterSection = document.getElementById("resizeFilterSection");
+const widthInput = document.getElementById("widthInput");
+const heightInput = document.getElementById("heightInput");
+const percentageInput = document.getElementById("percentageInput");
+const aspectRatioInput = document.getElementById("aspectRatioInput");
+const resizeFilterSelect = document.getElementById("resizeFilterSelect");
 
 //application state
 let currentFile = null;
@@ -160,6 +170,17 @@ function updateSettings() {
   targetSizeInput.value = "";
   targetSizeSection.hidden = true;
 
+  resizeMethod.value = "none";
+  resizeSection.hidden = true;
+
+  widthInput.value = "";
+  heightInput.value = "";
+  percentageInput.value = "";
+  aspectRatioInput.checked = true;
+  resizeFilterSelect.value = "";
+
+  updateResizeControls(); 
+
   if (!selected) {
     modeSection.hidden = true;
     qualitySection.hidden = true;
@@ -227,6 +248,8 @@ function updateQuality() {
       ? `Default: ${selected.default_quality}`
       : "use default";
   }
+
+  updateResizeAvailability();
 }
 
 targetSizeInput.addEventListener("input", updateQuality);
@@ -245,6 +268,7 @@ async function convertFile() {
   }
 
   const format = selected.target_format;
+  const resize = getResizeSettings();
 
   //remove original file extension
   const baseName = currentFile.name.replace(/\.[^.]+$/, "");
@@ -295,6 +319,7 @@ async function convertFile() {
     target_format: format,
     mode: modeSelect.value,
     quality: quality,
+
     compression: 
       compressionSection.hidden ||
       compressionSelect.value === ""
@@ -307,7 +332,9 @@ async function convertFile() {
         ? null
         : Number(speedInput.value),
 
-    target_size_bytes: targetSizeBytes
+    target_size_bytes: targetSizeBytes,
+
+    resize: resize
   };
 
   console.log(settings);
@@ -374,4 +401,99 @@ function setBusyState(isBusy) {
   convertButton.textContent = isBusy 
     ? "Processing..."
     : "Convert"; 
+
+  resizeSection.disabled = isBusy;
+}
+
+function updateResizeControls() {
+  const method = resizeMethod.value;
+  resizeDimensionsSection.hidden = method !== "dimensions";
+  resizePercentageSection.hidden = method !== "percentage";
+  resizeFilterSection.hidden = method === "none";
+
+  if (resizeDimensionsSection.hidden) {
+    widthInput.value = "";
+    heightInput.value = "";
+    aspectRatioInput.checked = true;
+  }
+
+  if (resizePercentageSection.hidden) {
+    percentageInput.value = "";
+  }
+
+  if (resizeFilterSection.hidden) {
+    resizeFilterSelect.value = "";
+  }
+}
+
+resizeMethod.addEventListener("change", updateResizeControls);
+
+function updateResizeAvailability() {
+  const selected = getSelectedOption();
+  resizeSection.hidden =
+    !selected?.supports_resize ||
+    modeSelect.value === "lossless";
+
+  if (resizeSection.hidden) {
+    resizeMethod.value = "none";
+  }
+
+  updateResizeControls();
+}
+
+function getResizeSettings() {
+  if(resizeSection.hidden || resizeMethod.value === "none") {
+    return null;
+  }
+  let width = null;
+  let height = null;
+  let percent = null;
+
+  if(resizeMethod.value === "dimensions") {
+    width = widthInput.value === ""
+      ? null
+      : Number(widthInput.value);
+    
+    height = heightInput.value === ""
+      ? null
+      : Number(heightInput.value);
+    
+    if(width === null && height === null) {
+      return null;
+    }
+
+    if (!aspectRatioInput.checked && (width === null || height === null)) {
+      throw new Error("Enter both dimensions when aspect ratio is unlocked");
+    }    
+
+    for (const dimensions of [width, height]) {
+      if (dimensions !== null && (
+        !Number.isInteger(dimensions) ||
+        dimensions < 1 ||
+        dimensions > 16383
+      )) {
+        throw new Error("Invalid image dimensions");
+      }
+    } 
+  } else if (resizeMethod.value === "percentage") {
+    if (percentageInput.value === "") {
+      return null;
+    }
+
+    percent = Number(percentageInput.value);
+
+    if(!Number.isInteger(percent) || percent < 1 || percent > 400) {
+      throw new Error("Percentage must be between 1 and 400");
+    }
+  }
+
+  return {
+    width: width,
+    height: height,
+    percent: percent,
+    keep_aspect_ratio: aspectRatioInput.checked,
+    filter: resizeFilterSelect.value === ""
+      ? null
+      : resizeFilterSelect.value
+  };
 }

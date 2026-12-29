@@ -119,6 +119,24 @@ button:disabled {
   font-size: 13px;
 }
 
+#resizeSection {
+    border: 1px solid #88888855;
+    border-radius: 8px;
+    padding: 14px;
+    margin: 12px 0;
+    min-width: 0;
+}
+
+#resizeSection legend {
+    font-size: 14px;
+    font-weight: 500;
+    padding: 0 6px;
+}
+
+#resizeSection input[type="checkbox"] {
+    width: auto;
+}
+
 #loadingSection {
   display: flex;
   align-items: center;

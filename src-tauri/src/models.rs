@@ -18,6 +18,26 @@ pub enum CompressionLevel {
     Best,
 }
 
+#[derive(Debug, Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub enum ResizeFilter {
+    Nearest, 
+    Triangle,
+    CatmullRom,
+    Gaussian,
+    Lanczos3,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ResizeSettings {
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub percent: Option<u16>,
+    pub keep_aspect_ratio: bool,
+    pub filter: Option<ResizeFilter>,
+}
+
+
 #[derive(Debug, Serialize)]
 pub struct ConversionOption {
     pub target_format: &'static str,
@@ -27,6 +47,7 @@ pub struct ConversionOption {
     pub default_quality: Option<u8>,
     pub default_speed: Option<u8>,
     pub supports_target_size: bool,
+    pub supports_resize: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -39,6 +60,7 @@ pub struct ConversionSettings {
     pub compression: Option<CompressionLevel>,
     pub speed: Option<u8>,
     pub target_size_bytes: Option<u64>,
+    pub resize: Option<ResizeSettings>,
 }
 
 #[derive(Debug, Serialize)]

@@ -2,6 +2,7 @@ use ::image::{ImageFormat, ImageReader, DynamicImage};
 use ::image::codecs::jpeg::JpegEncoder;
 use ::image::codecs::png::{PngEncoder, CompressionType, FilterType,};
 use ::image::codecs::avif::AvifEncoder;
+use ::image::imageops::FilterType as ResizeFilterType;
 
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
@@ -12,6 +13,8 @@ use crate::models::{
     ConversionSettings,
     ConversionResult,
     CompressionLevel,
+    ResizeSettings,
+    ResizeFilter,
 };
 
 fn format_capabilities(
@@ -70,7 +73,8 @@ fn format_capabilities(
             ImageFormat::Jpeg |
             ImageFormat::WebP |
             ImageFormat::Avif 
-        )
+        ),
+        supports_resize: true,
     })
 }
 
@@ -179,6 +183,17 @@ pub fn convert(
         }
     }
 
+    //validate resizing availability
+    if settings.resize.is_some() {
+        if !capabilities.supports_resize {
+            return Err("Resizing is not supported for this format".to_string());
+        }
+
+        if settings.mode == ConversionMode::Lossless {
+            return Err("Resizing is not supported in lossless mode".to_string());
+        }
+    }
+
     // read and decode the original image
     let img = ImageReader::open(&settings.input_path)
         .map_err(|e| e.to_string())?
@@ -203,6 +218,14 @@ pub fn convert(
         }
 
         None => None,
+    };
+
+    //apply optional image resizing
+    let img = match &settings.resize {
+        Some(resize_settings) => {
+            resize_image(img, resize_settings)?
+        }
+        None => img,
     };
 
     //create output file without overwritting original file
@@ -439,4 +462,109 @@ fn encode_to_target_size(
     best_result.ok_or_else(|| {
         format!("Could not achieve {} bytes using quality adjustment alone", target_size)
     })
+}
+
+fn calculate_resize_dimensions(
+    img: &DynamicImage,
+    settings: &ResizeSettings, 
+) -> Result<(u32, u32), String> {
+    let original_width = img.width() as f64;
+    let original_height = img.height() as f64;
+
+    if original_width == 0.0 || original_height == 0.0 {
+        return Err("Invalid original image dimensions".to_string());
+    }
+
+    let (width, height) = match (
+        settings.width,
+        settings.height,
+        settings.percent,
+    ) {
+        //percentage-based resizing
+        (None, None, Some(percent)) => {
+            if percent == 0 || percent > 400 {
+                return Err("Resize percentage must be between 1 and 400".to_string());
+            }
+
+            let scale = percent as f64 / 100.0;
+
+            (
+                original_width * scale, 
+                original_height * scale,
+            )
+            }
+
+            //both width and height specified. 
+            (Some(width), Some(height), None) => {
+                if width == 0 || height == 0 {
+                    return Err("Dimensions must be greater than zero".to_string());
+                }
+
+                if settings.keep_aspect_ratio {
+                    let scale = (width as f64 / original_width)
+                        .min(height as f64 / original_height);
+
+                    (
+                        original_width * scale,
+                        original_height * scale,
+                    )
+                } else {
+                    (width as f64, height as f64)
+                }
+            }
+
+            //only width specified
+            (Some(width), None, None)
+                if settings.keep_aspect_ratio && width > 0 =>
+            {
+                let scale = width as f64 / original_width;
+
+                (width as f64, original_height * scale)
+            }
+
+            //only height specified.
+            (None, Some(height), None)
+                if settings.keep_aspect_ratio && height > 0 => 
+            {
+                let scale = height as f64 / original_height;
+                (original_width * scale, height as f64)
+            }
+
+            _ => {
+                return Err("Invalid resize settings".to_string());
+            }  
+        };
+
+        let width = width.round().max(1.0);
+        let height = height.round().max(1.0);
+
+        //prevent excessively large image allocations
+        if width > 16383.0 || height > 16383.0 || width * height > 40_000_000.0
+        {
+            return Err("Requested image dimension are too large".to_string());
+        }
+        Ok((width as u32, height as u32))
+    }
+
+
+fn resize_image (
+    img: DynamicImage, 
+    settings: &ResizeSettings, 
+ ) -> Result <DynamicImage, String> {
+    let (width, height) = calculate_resize_dimensions(&img, settings)?;
+
+    //avoid unnecessary resizing
+    if width == img.width() && height == img.height() {
+        return Ok(img);
+    }
+
+    let filter = match settings.filter.unwrap_or(ResizeFilter::Lanczos3) {
+        ResizeFilter::Nearest => ResizeFilterType::Nearest,
+        ResizeFilter::Triangle => ResizeFilterType::Triangle, 
+        ResizeFilter::CatmullRom => ResizeFilterType::CatmullRom, 
+        ResizeFilter::Gaussian => ResizeFilterType::Gaussian,
+        ResizeFilter::Lanczos3 => ResizeFilterType::Lanczos3,
+    };
+
+    Ok(img.resize_exact(width,height,filter))
 }

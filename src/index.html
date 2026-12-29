@@ -103,6 +103,62 @@
           </small>
         </div>
 
+        <fieldset id="resizeSection" hidden>
+          <legend>Image resizing (optional)</legend>
+          <label for="resizeMethod">
+            Resize method
+          </label>
+
+          <select id="resizeMethod">
+            <option value="none">
+              Keep original dimension
+            </option>
+            <option value="dimensions">
+              Custom dimensions
+            </option>
+            <option value="percentage">
+              Percentage
+            </option>
+          </select>
+
+          <div id="resizeDimensionsSection" hidden>
+            <label for="widthInput">Width (px)</label>
+
+            <input id="widthInput" type="number" min="1" max="16383" step="1" placeholder="Automatic">
+
+            <label for="heightInput">Height (px)</label>
+
+            <input id="heightInput" type="number" min="1" max="16383" step="1" placeholder="Automatic">
+
+            <label>
+              <input id="aspectRatioInput" type="checkbox" checked> Maintain aspect ration
+            </label>
+          </div>
+
+          <div id="resizePercentageSection" hidden>
+            <label for="percentageInput">
+              Scale (%)
+            </label>
+
+            <input id="percentageInput" type="number" min="1" max="400" step="1" placeholder="e.g. 50">
+          </div>
+
+          <div id="resizeFilterSection" hidden>
+            <label for="resizeFilterSelect">
+              Resampling filter
+            </label>
+
+            <select id="resizeFilterSelect">
+              <option value="">Use default (Lanczos3)</option>
+              <option value="nearest">Nearest neighbor</option>
+              <option value="triangle">Triangle</option>
+              <option value="catmull_rom">Catmull-Rom</option>
+              <option value="gaussian">Gaussian</option>
+              <option value="lanczos3">Lanczos3</option>
+            </select>
+          </div>
+        </fieldset>
+
         <div id="loadingSection" hidden>
           <div class="spinner"></div>
           <span>Converting file...</span>
