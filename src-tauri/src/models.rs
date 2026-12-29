@@ -61,6 +61,9 @@ pub struct ConversionSettings {
     pub speed: Option<u8>,
     pub target_size_bytes: Option<u64>,
     pub resize: Option<ResizeSettings>,
+
+    #[serde(default)]
+    pub allow_auto_resize:bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -68,4 +71,6 @@ pub struct ConversionResult {
     pub output_path: String,
     pub output_size: u64,
     pub output_format: String,
+    pub output_width: u32,
+    pub output_height: u32,
 }

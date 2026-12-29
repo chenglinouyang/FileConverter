@@ -165,3 +165,11 @@ button:disabled {
     transform: rotate(360deg);
   }
 }
+
+#autoResizeSection {
+    margin-top: 10px;
+}
+
+#autoResizeInput {
+    width: auto;
+}

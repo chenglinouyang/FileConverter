@@ -40,6 +40,8 @@ const heightInput = document.getElementById("heightInput");
 const percentageInput = document.getElementById("percentageInput");
 const aspectRatioInput = document.getElementById("aspectRatioInput");
 const resizeFilterSelect = document.getElementById("resizeFilterSelect");
+const autoResizeSection = document.getElementById("autoResizeSection");
+const autoResizeInput = document.getElementById("autoResizeInput");
 
 //application state
 let currentFile = null;
@@ -173,6 +175,9 @@ function updateSettings() {
   resizeMethod.value = "none";
   resizeSection.hidden = true;
 
+  autoResizeInput.checked = false;
+  autoResizeSection.hidden = true; 
+
   widthInput.value = "";
   heightInput.value = "";
   percentageInput.value = "";
@@ -250,6 +255,7 @@ function updateQuality() {
   }
 
   updateResizeAvailability();
+  updateAutoResizeAvailability();
 }
 
 targetSizeInput.addEventListener("input", updateQuality);
@@ -334,13 +340,17 @@ async function convertFile() {
 
     target_size_bytes: targetSizeBytes,
 
-    resize: resize
+    resize: resize,
+    
+    allow_auto_resize: 
+      !autoResizeSection.hidden && 
+      autoResizeInput.checked
   };
 
   console.log(settings);
 
   output.textContent = "Converting file...";
-  loadingSection.hidden = false
+  loadingSection.hidden = false;
 
   const result = await invoke("convert_file", {
     settings: settings
@@ -349,7 +359,8 @@ async function convertFile() {
   output.textContent =
     `Conversion completed!\n` +
     `Saved to: ${result.output_path}\n` +
-    `Size: ${result.output_size.toLocaleString()} bytes`;
+    `Size: ${result.output_size.toLocaleString()} bytes\n` + 
+    `Resolution: ${result.output_width} x ${result.output_height}`;
 }
 
 backButton.addEventListener("click", () => {
@@ -403,6 +414,8 @@ function setBusyState(isBusy) {
     : "Convert"; 
 
   resizeSection.disabled = isBusy;
+
+  autoResizeInput.disabled = isBusy;
 }
 
 function updateResizeControls() {
@@ -496,4 +509,19 @@ function getResizeSettings() {
       ? null
       : resizeFilterSelect.value
   };
+}
+
+function updateAutoResizeAvailability() {
+  const selected = getSelectedOption();
+
+  autoResizeSection.hidden = 
+    !selected?.supports_resize ||
+    !selected?.supports_target_size ||
+    targetSizeSection.hidden ||
+    targetSizeInput.value === "" ||
+    modeSelect.value === "lossless";
+  
+  if(autoResizeSection.hidden) {
+    autoResizeInput.checked = false;
+  }
 }

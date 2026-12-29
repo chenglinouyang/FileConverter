@@ -194,6 +194,21 @@ pub fn convert(
         }
     }
 
+    //validate automatic resizing
+    if settings.allow_auto_resize {
+        if !capabilities.supports_resize || !capabilities.supports_target_size
+        {
+            return Err("Automatic resizing is not supported for this format".to_string());
+        }
+    }
+    if settings.target_size_bytes.is_none() {
+        return Err("Automatic resizing requires a target file size".to_string());
+    }
+    if settings.mode == ConversionMode::Lossless {
+        return Err("Automatic resizing is not supported in lossless mode".to_string());
+    }
+    
+
     // read and decode the original image
     let img = ImageReader::open(&settings.input_path)
         .map_err(|e| e.to_string())?
@@ -203,21 +218,22 @@ pub fn convert(
         .map_err(|e| e.to_string())?;
 
     //search for an encoded image within the target size
-    let target_bytes = match settings.target_size_bytes {
+    let (target_bytes, output_width, output_height) = match settings.target_size_bytes {
         Some(target_size) => {
             let max_quality = settings.quality.unwrap_or(100);
             let speed = settings.speed.unwrap_or(4);
-
-            Some(encode_to_target_size(
+            let (bytes, width, height) = encode_with_auto_resize(
                 &img, 
                 target_format,
                 target_size,
                 max_quality,
                 speed,
-            )?)
+                settings.allow_auto_resize,
+            )?;
+            (Some(bytes), width, height)
         }
 
-        None => None,
+        None => {(None, img.width(), img.height())}
     };
 
     //apply optional image resizing
@@ -342,6 +358,8 @@ pub fn convert(
         output_path: settings.output_path.clone(),
         output_size,
         output_format: settings.target_format.clone(),
+        output_width,
+        output_height,
     })
 }
 
@@ -408,7 +426,7 @@ fn encode_to_target_size(
     target_size: u64,
     max_quality: u8,
     speed: u8,
-) -> Result<Vec<u8>, String> {
+) -> Result<Option<Vec<u8>>, String> {
     //trying the highest permitted quality 
     let mut buffer = Vec::new();
 
@@ -421,7 +439,7 @@ fn encode_to_target_size(
     )?;
 
     if buffer.len() as u64 <= target_size {
-        return Ok(buffer);
+        return Ok(Some(buffer));
     }
 
     drop(buffer);
@@ -459,9 +477,79 @@ fn encode_to_target_size(
             high = quality - 1;
         }
     }
-    best_result.ok_or_else(|| {
-        format!("Could not achieve {} bytes using quality adjustment alone", target_size)
-    })
+    Ok(best_result)
+}
+
+fn encode_with_auto_resize(
+    img: &DynamicImage,
+    format: ImageFormat,
+    target_size: u64,
+    max_quality: u8,
+    speed: u8,
+    allow_auto_resize: bool,
+) -> Result<(Vec<u8>, u32, u32), String> {
+    //1st attempt: preserving the current resolution
+    if let Some(buffer) = encode_to_target_size(
+        img, 
+        format, 
+        target_size,
+        max_quality,
+        speed, 
+    )? {
+        return Ok((
+            buffer,
+            img.width(),
+            img.height(),
+        ));
+    }
+
+    //stop if user has not premitted resizing
+    if !allow_auto_resize {
+        return Err(format!("Could not achieve {} bytes using quality adjustment alone. Try enabling automatic resizing.", target_size));
+    }
+
+    let mut width = img.width();
+    let mut height = img.height();
+
+    //Limit number of resizing attemps
+    for _ in 0..16 {
+        //reduce dimensions by approx 20%
+        let new_width = ((width as u64 * 4) / 5).max(1) as u32;
+        let new_height = ((height as u64 * 4) / 5).max(1) as u32;
+
+        //stop if further resizing is impossible
+        if new_width == width && new_height == height {
+            break;
+        }
+
+        width = new_width;
+        height = new_height;
+
+        println!(
+            "Automatic resizing: {} x {}",
+            width,
+            height
+        );
+
+        //always resize from starting img
+        let resized = img.resize_exact(
+            width, 
+            height,
+            ResizeFilterType::Lanczos3,
+        );
+
+        //search for a suitable quality at this resolution
+        if let Some(buffer) = encode_to_target_size(
+            &resized,
+            format,
+            target_size,
+            max_quality,
+            speed,
+        )? {
+            return Ok((buffer, width, height));
+        }
+    }
+    Err(format!("Could not achieve {} bytes within the automatic resizing limit", target_size))
 }
 
 fn calculate_resize_dimensions(

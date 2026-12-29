@@ -103,6 +103,16 @@
           </small>
         </div>
 
+        <div id="autoResizeSection" hidden>
+          <label>
+            <input id="autoResizeInput" type="checkbox">
+              Allow automatic resizing if necessary
+          </label>
+          <small>
+            Reduce image resolution if quality adjustment alone cannot achieve the requested file size.
+          </small>
+        </div>
+
         <fieldset id="resizeSection" hidden>
           <legend>Image resizing (optional)</legend>
           <label for="resizeMethod">
@@ -131,7 +141,7 @@
             <input id="heightInput" type="number" min="1" max="16383" step="1" placeholder="Automatic">
 
             <label>
-              <input id="aspectRatioInput" type="checkbox" checked> Maintain aspect ration
+              <input id="aspectRatioInput" type="checkbox" checked> Maintain aspect ratio
             </label>
           </div>
 
