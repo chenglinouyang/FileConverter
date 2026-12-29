@@ -5,6 +5,7 @@ const { open, save } = window.__TAURI__.dialog;
 //screens
 const dropScreen = document.getElementById("dropScreen");
 const conversionScreen = document.getElementById("conversionScreen");
+const loadingSection = document.getElementById("loadingSection");
 
 //buttons
 const dropZone = document.getElementById("dropZone");
@@ -312,6 +313,7 @@ async function convertFile() {
   console.log(settings);
 
   output.textContent = "Converting file...";
+  loadingSection.hidden = false
 
   const result = await invoke("convert_file", {
     settings: settings
@@ -342,9 +344,7 @@ async function runTask(task) {
 
   busy = true;
 
-  dropZone.disabled = true;
-  backButton.disabled = true;
-  convertButton.disabled = true;
+  setBusyState(true);
 
   try {
     await task();
@@ -353,9 +353,25 @@ async function runTask(task) {
     output.textContent = `Error: ${error}`;
   } finally {
     busy = false;
+    loadingSection.hidden = true;
 
-    dropZone.disabled = false;
-    backButton.disabled = false;
-    convertButton.disabled = false;
+    setBusyState(false);
   }
+}
+
+function setBusyState(isBusy) {
+  dropZone.disabled = isBusy;
+  backButton.disabled = isBusy;
+  convertButton.disabled = isBusy;
+
+  formatSelect.disabled = isBusy;
+  modeSelect.disabled = isBusy;
+  qualityInput.disabled = isBusy;
+  compressionSelect.disabled = isBusy;
+  speedInput.disabled = isBusy;
+  targetSizeInput.disabled = isBusy;
+
+  convertButton.textContent = isBusy 
+    ? "Processing..."
+    : "Convert"; 
 }

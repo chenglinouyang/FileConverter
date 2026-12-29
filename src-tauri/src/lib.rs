@@ -28,10 +28,15 @@ fn analyze_file(path: String) -> Result<AnalysisResult, String> {
 }
 
 #[tauri::command]
-fn convert_file(
+async fn convert_file(
     settings: models::ConversionSettings
 ) -> Result<models::ConversionResult, String> {
-    conversion_hub::convert(&settings)
+
+    tauri::async_runtime::spawn_blocking(move || {
+        conversion_hub::convert(&settings)
+    })
+    .await
+    .map_err(|e| format!("Conversion task failed: {}", e))?
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
