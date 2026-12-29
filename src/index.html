@@ -22,7 +22,7 @@
     </section>
 
     <section id="conversionScreen" hidden>
-      <button id="backButton" types="button">
+      <button id="backButton" type="button">
         ← Choose another file
       </button>
 
@@ -89,6 +89,17 @@
           <small>
             1 = slower, better compression.
             10 = faster encoding.
+          </small>
+        </div>
+
+        <div id="targetSizeSection" hidden>
+          <label for="targetSizeInput">
+            Maximum file size(optional, KB)
+          </label>
+
+          <input id="targetSizeInput" type="number" min="1" step="1" placeholder="e.g. 500">
+          <small>
+            Automatically adjusts encoding quality to fit within the specified file size.
           </small>
         </div>
 

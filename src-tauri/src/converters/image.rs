@@ -65,6 +65,12 @@ fn format_capabilities(
         supports_compression: format == ImageFormat::Png,
         default_quality,
         default_speed,
+        supports_target_size: matches!(
+            format, 
+            ImageFormat::Jpeg |
+            ImageFormat::WebP |
+            ImageFormat::Avif 
+        )
     })
 }
 
@@ -158,6 +164,21 @@ pub fn convert(
         }
     }
 
+    //validate target file size
+    if let Some(target_size) = settings.target_size_bytes {
+        if !capabilities.supports_target_size {
+            return Err("Target file size is not supported for this format".to_string());
+        }
+
+        if settings.mode == ConversionMode::Lossless {
+            return Err("Target size compression is not supported in lossless mode".to_string());
+        }
+
+        if target_size == 0 {
+            return Err("Target file size must be greater than zero".to_string());
+        }
+    }
+
     // read and decode the original image
     let img = ImageReader::open(&settings.input_path)
         .map_err(|e| e.to_string())?
@@ -165,6 +186,24 @@ pub fn convert(
         .map_err(|e| e.to_string())?
         .decode()
         .map_err(|e| e.to_string())?;
+
+    //search for an encoded image within the target size
+    let target_bytes = match settings.target_size_bytes {
+        Some(target_size) => {
+            let max_quality = settings.quality.unwrap_or(100);
+            let speed = settings.speed.unwrap_or(4);
+
+            Some(encode_to_target_size(
+                &img, 
+                target_format,
+                target_size,
+                max_quality,
+                speed,
+            )?)
+        }
+
+        None => None,
+    };
 
     //create output file without overwritting original file
     let output_file = File::options()
@@ -176,66 +215,74 @@ pub fn convert(
     let mut writer = BufWriter::new(output_file);
 
     //Encode into the target format
-    let result = match target_format {
-        //JPEG with adjustable quality
-        ImageFormat::Jpeg => {
-            let quality = settings.quality.unwrap_or(85);
+    let result: Result<(), String> = if let Some(bytes) = target_bytes {
 
-            let mut encoder = JpegEncoder::new_with_quality(&mut writer, quality);
-            
-            encoder.encode_image(&img.to_rgb8()).map_err(|e| e.to_string())
-        }
+        //image already encoded to target size
+        writer.write_all(&bytes).map_err(|e| e.to_string())
+    } else {
 
-        //PNG with adjustable compression
-        ImageFormat::Png => {
-            match settings.compression {
-                Some(level) => {
-                    let compression = match level {
-                        CompressionLevel::Fast => CompressionType::Fast,
-                        CompressionLevel::Standard => CompressionType::Default,
-                        CompressionLevel::Best => CompressionType::Best,
-                    };
-
-                    let encoder = PngEncoder::new_with_quality(&mut writer, compression, FilterType::Adaptive,);
-
-                    img.write_with_encoder(encoder).map_err(|e| e.to_string())
-                }
-
-                None => img.write_to(&mut writer, target_format).map_err(|e| e.to_string()),
-            }
-        }
-
-        ImageFormat::WebP => {
-            let use_lossy = settings.mode == ConversionMode::Lossy || (settings.mode == ConversionMode::Auto && settings.quality.is_some());
-
-            if use_lossy {
-                let quality = settings.quality.unwrap_or(85);
-
-                encode_lossy_webp(
+            match target_format {
+            //JPEG quality control
+            ImageFormat::Jpeg => {
+                encode_with_quality(
                     &img,
                     &mut writer,
-                    quality,
+                    target_format,
+                    settings.quality.unwrap_or(85),
+                    4,
                 )
-            } else {
-                img.write_to(&mut writer, target_format).map_err(|e| e.to_string())
             }
+
+            //PNG compression control
+            ImageFormat::Png => {
+                match settings.compression {
+                    Some(level) => {
+                        let compression = match level {
+                            CompressionLevel::Fast => CompressionType::Fast,
+                            CompressionLevel::Standard => CompressionType::Default,
+                            CompressionLevel::Best => CompressionType::Best,
+                        };
+
+                        let encoder = PngEncoder::new_with_quality(&mut writer, compression, FilterType::Adaptive,);
+
+                        img.write_with_encoder(encoder).map_err(|e| e.to_string())
+                    }
+
+                    None => img.write_to(&mut writer, target_format).map_err(|e| e.to_string()),
+                }
+            }
+
+            //WebP lossy and lossless encoding
+            ImageFormat::WebP => {
+                let use_lossy = settings.mode == ConversionMode::Lossy || (settings.mode == ConversionMode::Auto && settings.quality.is_some());
+
+                if use_lossy {
+                    encode_with_quality(
+                        &img,
+                        &mut writer,
+                        target_format,
+                        settings.quality.unwrap_or(85),
+                        4,
+                    )
+                } else {
+                    img.write_to(&mut writer, target_format).map_err(|e| e.to_string())
+                }
+            }
+
+            //AVIF quality and speed control
+            ImageFormat::Avif => {
+                encode_with_quality(
+                    &img,
+                    &mut writer,
+                    target_format,
+                    settings.quality.unwrap_or(80),
+                    settings.speed.unwrap_or(4),
+                )
+            }
+
+            //all other supported img formats
+            _ => img.write_to(&mut writer, target_format).map_err(|e| e.to_string()),
         }
-
-        ImageFormat::Avif => {
-            let quality = settings.quality.unwrap_or(80);
-            let speed = settings.speed.unwrap_or(4);
-
-            let encoding = AvifEncoder::new_with_speed_quality(
-                &mut writer, 
-                speed, 
-                quality,
-            );
-
-            img.write_with_encoder(encoding).map_err(|e| e.to_string())
-        }
-
-        //all other supported img formats
-        _ => img.write_to(&mut writer, target_format).map_err(|e| e.to_string()),
     };
 
     //handle encoding and writing errors
@@ -306,3 +353,90 @@ fn encode_lossy_webp(
     Ok(())
 } 
 
+fn encode_with_quality(
+    img: &DynamicImage, 
+    writer: &mut impl Write, 
+    format: ImageFormat, 
+    quality: u8,
+    speed: u8,
+) -> Result<(), String> {
+    match format {
+        ImageFormat::Jpeg => {
+            let mut encoder = JpegEncoder::new_with_quality(writer, quality);
+            encoder.encode_image(&img.to_rgb8()).map_err(|e| e.to_string())
+        }
+
+        ImageFormat::WebP => {
+            encode_lossy_webp(img, writer, quality,)
+        }
+
+        ImageFormat::Avif => {
+            let encoder = AvifEncoder::new_with_speed_quality(writer, speed, quality);
+            img.write_with_encoder(encoder).map_err(|e| e.to_string())
+        }
+
+        _ => Err("Quality-based encoding is not supported".to_string()),
+    }
+}
+
+fn encode_to_target_size(
+    img: &DynamicImage,
+    format: ImageFormat,
+    target_size: u64,
+    max_quality: u8,
+    speed: u8,
+) -> Result<Vec<u8>, String> {
+    //trying the highest permitted quality 
+    let mut buffer = Vec::new();
+
+    encode_with_quality(
+        img, 
+        &mut buffer, 
+        format,
+        max_quality,
+        speed,
+    )?;
+
+    if buffer.len() as u64 <= target_size {
+        return Ok(buffer);
+    }
+
+    drop(buffer);
+
+    //binary search (to find the closest possible options to the wanted quality)
+    let mut low: u8 = 1; 
+    let mut high: u8 = max_quality - 1;
+
+    let mut best_result: Option<Vec<u8>> = None; 
+
+    while low <= high {
+        let quality = low + (high - low) / 2;
+        let mut buffer = Vec::new();
+
+        encode_with_quality(
+            img, 
+            &mut buffer, 
+            format,
+            quality,
+            speed,
+        )?;
+
+        let size = buffer.len() as u64;
+
+        println!("Quality: {}, Size: {} bytes, Target: {} bytes", quality, size, target_size,);
+
+        if size <= target_size {
+            //this results fits within the requested size
+            best_result = Some(buffer);   
+
+            //higher quality
+            low = quality + 1;
+        } else {
+            //lower quality 
+            high = quality - 1;
+        }
+    }
+    best_result.ok_or_else(|| {
+        format!("Could not achieve {} bytes using quality adjustment alone", target_size)
+    })
+}

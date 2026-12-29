@@ -27,6 +27,8 @@ const compressionSection = document.getElementById("compressionSection");
 const compressionSelect = document.getElementById("compressionSelect");
 const speedSection = document.getElementById("speedSection");
 const speedInput = document.getElementById("speedInput");
+const targetSizeSection = document.getElementById("targetSizeSection");
+const targetSizeInput = document.getElementById("targetSizeInput");
 
 //application state
 let currentFile = null;
@@ -154,6 +156,9 @@ function updateSettings() {
   compressionSelect.value = "";
   compressionSection.hidden = !selected?.supports_compression;
 
+  targetSizeInput.value = "";
+  targetSizeSection.hidden = true;
+
   if (!selected) {
     modeSection.hidden = true;
     qualitySection.hidden = true;
@@ -186,6 +191,7 @@ function updateSettings() {
 function updateQuality() {
   const selected = getSelectedOption();
 
+  //quality availability
   qualitySection.hidden =
     !selected?.supports_quality ||
     modeSelect.value === "lossless";
@@ -194,18 +200,35 @@ function updateQuality() {
     qualityInput.value = "";
   }
 
+  //target size avaiability
+  targetSizeSection.hidden = 
+    !selected?.supports_target_size ||
+    modeSelect.value === "lossless";
+
+  if (targetSizeSection.hidden) {
+    targetSizeInput.value = "";
+  }
+
+  //update quality placeholder
   if (
+    !targetSizeSection.hidden &&
+    targetSizeInput.value !== ""
+   ) {
+    qualityInput.placeholder = "Maximum: 100";
+   } else if (
     modeSelect.value === "auto" &&
     selected?.supported_modes.includes("lossless") &&
     selected?.supported_modes.includes("lossy")
-  ) {
+   ) {
     qualityInput.placeholder = "Blank = lossless";
-  } else {
+   } else {
     qualityInput.placeholder = selected?.default_quality != null
       ? `Default: ${selected.default_quality}`
       : "use default";
   }
 }
+
+targetSizeInput.addEventListener("input", updateQuality);
 
 conversionForm.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -251,6 +274,20 @@ async function convertFile() {
     quality = Number(qualityInput.value);
   }
 
+  let targetSizeBytes = null;
+
+  if(!targetSizeSection.hidden && targetSizeInput.value !== "") {
+    const sizeKB = Number(targetSizeInput.value);
+    if(
+      !Number.isInteger(sizeKB) ||
+      sizeKB <= 0 ||
+      !Number.isSafeInteger(sizeKB * 1000)
+    ) {
+      throw new Error("Enter a valid positive file size");
+    }
+    targetSizeBytes = sizeKB * 1000;
+  }
+
   const settings = {
     input_path: currentFile.path,
     output_path: outputPath,
@@ -267,7 +304,9 @@ async function convertFile() {
       speedSection.hidden ||
       speedInput.value === ""
         ? null
-        : Number(speedInput.value)
+        : Number(speedInput.value),
+
+    target_size_bytes: targetSizeBytes
   };
 
   console.log(settings);

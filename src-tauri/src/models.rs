@@ -26,6 +26,7 @@ pub struct ConversionOption {
     pub supports_compression: bool,
     pub default_quality: Option<u8>,
     pub default_speed: Option<u8>,
+    pub supports_target_size: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -37,6 +38,7 @@ pub struct ConversionSettings {
     pub quality: Option<u8>,
     pub compression: Option<CompressionLevel>,
     pub speed: Option<u8>,
+    pub target_size_bytes: Option<u64>,
 }
 
 #[derive(Debug, Serialize)]
