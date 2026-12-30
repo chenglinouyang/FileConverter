@@ -200,12 +200,13 @@ pub fn convert(
         {
             return Err("Automatic resizing is not supported for this format".to_string());
         }
-    }
-    if settings.target_size_bytes.is_none() {
-        return Err("Automatic resizing requires a target file size".to_string());
-    }
-    if settings.mode == ConversionMode::Lossless {
-        return Err("Automatic resizing is not supported in lossless mode".to_string());
+    
+        if settings.target_size_bytes.is_none() {
+            return Err("Automatic resizing requires a target file size".to_string());
+        }
+        if settings.mode == ConversionMode::Lossless {
+            return Err("Automatic resizing is not supported in lossless mode".to_string());
+        }
     }
     
 
@@ -216,6 +217,14 @@ pub fn convert(
         .map_err(|e| e.to_string())?
         .decode()
         .map_err(|e| e.to_string())?;
+
+    //apply optional image resizing
+    let img = match &settings.resize {
+        Some(resize_settings) => {
+            resize_image(img, resize_settings)?
+        }
+        None => img,
+    };
 
     //search for an encoded image within the target size
     let (target_bytes, output_width, output_height) = match settings.target_size_bytes {
@@ -234,14 +243,6 @@ pub fn convert(
         }
 
         None => {(None, img.width(), img.height())}
-    };
-
-    //apply optional image resizing
-    let img = match &settings.resize {
-        Some(resize_settings) => {
-            resize_image(img, resize_settings)?
-        }
-        None => img,
     };
 
     //create output file without overwritting original file

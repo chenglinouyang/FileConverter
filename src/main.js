@@ -26,6 +26,8 @@ const imageBitDepth = document.getElementById("imageBitDepth");
 const imageBitsPerPixel = document.getElementById("imageBitsPerPixel");
 const imageAlpha = document.getElementById("imageAlpha");
 const imageMimeType = document.getElementById("imageMimeType");
+const resolutionPreview = document.getElementById("resolutionPreview");
+const resolutionPreviewText = document.getElementById("resolutionPreviewText");
 
 //Conversion settings
 const conversionForm = document.getElementById("conversionForm");
@@ -158,8 +160,12 @@ async function handleLocalFile(path) {
 }
 
 formatSelect.addEventListener("change", updateSettings);
-
 modeSelect.addEventListener("change", updateQuality);
+widthInput.addEventListener("input", updateResolutionPreview);
+heightInput.addEventListener("input", updateResolutionPreview);
+percentageInput.addEventListener("input", updateResolutionPreview);
+aspectRatioInput.addEventListener("change", updateResolutionPreview);
+autoResizeInput.addEventListener("change", updateResolutionPreview);
 
 function getSelectedOption() {
   return conversionOptions.find(option =>
@@ -356,6 +362,7 @@ async function convertFile() {
     resize: resize,
     
     allow_auto_resize: 
+      targetSizeBytes !== null &&
       !autoResizeSection.hidden && 
       autoResizeInput.checked
   };
@@ -365,15 +372,43 @@ async function convertFile() {
   output.textContent = "Converting file...";
   loadingSection.hidden = false;
 
+  const startTime = performance.now();
+
   const result = await invoke("convert_file", {
     settings: settings
   });
 
+  const endTime = performance.now();
+
+  const conversionTime = (endTime - startTime) / 1000;
+
+  const originalSize = currentFile.size;
+  const convertedSize = result.output_size;
+  const sizeDifference = originalSize - convertedSize;
+  let sizeChangeText = "Unavailable";
+
+  if (originalSize > 0) {
+    const percentage = Math.abs(sizeDifference) / originalSize * 100;
+
+    if(sizeDifference > 0) {
+      sizeChangeText = `${percentage.toFixed(2)}% smaller`;
+    } else if(sizeDifference < 0) {
+      sizeChangeText = `${percentage.toFixed(2)}% larger`;
+    } else {
+      sizeChangeText = "No Change";
+    }
+  }
+
+
   output.textContent =
-    `Conversion completed!\n` +
-    `Saved to: ${result.output_path}\n` +
-    `Size: ${result.output_size.toLocaleString()} bytes\n` + 
-    `Resolution: ${result.output_width} x ${result.output_height}`;
+    `Conversion completed!\n\n` +
+    `Original size: ${originalSize.toLocaleString()} bytes\n` +
+    `Converted size: ${convertedSize.toLocaleString()} bytes\n` +
+    `Size change: ${sizeChangeText}\n\n` +
+    `Original resolution: ${currentImageInfo.width} x ${currentImageInfo.height}\n` +
+    `Final resolution: ${result.output_width} x ${result.output_height}\n\n` +
+    `Conversion time: ${conversionTime.toFixed(2)} seconds\n\n` +
+    `Saved to: ${result.output_path}`;
 }
 
 backButton.addEventListener("click", () => {
@@ -453,6 +488,8 @@ function updateResizeControls() {
   if (resizeFilterSection.hidden) {
     resizeFilterSelect.value = "";
   }
+
+  updateResolutionPreview();
 }
 
 resizeMethod.addEventListener("change", updateResizeControls);
@@ -527,6 +564,86 @@ function getResizeSettings() {
   };
 }
 
+function calculateExpectedDimensions() {
+  const originalWidth = currentImageInfo.width;
+  const originalHeight = currentImageInfo.height;
+
+  let width = originalWidth;
+  let height = originalHeight;
+
+  const resize = getResizeSettings();
+
+  //no resizing requested
+  if(!resize) {
+    return {width, height};
+  }
+
+  //percentage-based resizing.
+  if(resize.percent !== null) {
+    const scale = resize.percent / 100 
+
+    width = originalWidth * scale;
+    height = originalHeight * scale; 
+
+    //custom dimension
+  } else if (resize.keep_aspect_ratio) {
+    let scale;
+
+    if (resize.width !== null && resize.height !== null) {
+      scale = Math.min(
+        resize.width / originalWidth,
+        resize.height / originalHeight
+      );
+    } else if (resize.width != null) {
+      scale = resize.width / originalWidth;
+    } else {
+      scale = resize.height / originalHeight;
+    }
+
+    width = originalWidth * scale;
+    height = originalHeight * scale; 
+  } else {
+    width = resize.width;
+    height = resize.height;
+  }
+
+  //round dimension and prevent zero-sized img
+  width = Math.max(1, Math.round(width));
+  height = Math.max(1, Math.round(height));
+
+  //match Rust dimension limit
+  if (width > 16383 || height > 16383 || width * height > 40_000_000) {
+    throw new Error("Requested image dimensions are too large");
+  }
+
+  return {width, height};
+}
+
+function updateResolutionPreview() {
+  resolutionPreview.hidden = !currentImageInfo || resizeSection.hidden;
+
+  if(resolutionPreview.hidden) {
+    return;
+  }
+
+  try {
+    const {width, height} = calculateExpectedDimensions();
+
+    const megapixels = (width * height) / 1_000_000;
+
+    resolutionPreviewText.textContent = 
+      `Original: ${currentImageInfo.width} x ${currentImageInfo.height}\n` +
+      `Expected: ${width} x ${height}\n` +
+      `Megapixels: ${megapixels.toFixed(2)} MP`;
+    
+    if (!autoResizeSection.hidden && autoResizeInput.checked) {
+      resolutionPreviewText.textContent += "\nAutomatic resizing may further reduce resolution.";
+    }
+  } catch (error) {
+    resolutionPreviewText.textContent = error.message;
+  }
+}
+
 function updateAutoResizeAvailability() {
   const selected = getSelectedOption();
 
@@ -540,6 +657,7 @@ function updateAutoResizeAvailability() {
   if(autoResizeSection.hidden) {
     autoResizeInput.checked = false;
   }
+  updateResolutionPreview();
 }
 
 function displayImageInfo() {
