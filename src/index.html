@@ -29,6 +29,39 @@
       <h2 id="fileName"></h2>
       <p id="fileDetails"></p>
 
+      <div id="imageInfoSection" hidden>
+        <h3>Image information</h3>
+
+        <dl class="image_info">
+          <dt>Resolution</dt>
+          <dd id="imageResolution"></dd>
+
+          <dt>Megapixels</dt>
+          <dd id="imageMegapixels"></dd>
+
+          <dt>Aspect ratio</dt>
+          <dd id="imageAspectRatio"></dd>
+
+          <dt>Decoded color type</dt>
+          <dd id="imageColorType"></dd>
+
+          <dt>Color channels</dt>
+          <dd id="imageChannels"></dd>
+
+          <dt>Bit depth per channel</dt>
+          <dd id="imageBitDepth"></dd>
+
+          <dt>Bits per pixel</dt>
+          <dd id="imageBitsPerPixel"></dd>
+
+          <dt>Alpha channel</dt>
+          <dd id="imageAlpha"></dd>
+
+          <dt>MIME type</dt>
+          <dd id="imageMimeType"></dd>
+        </dl>
+      </div>
+
       <form id="conversionForm">
 
         <label for="formatSelect">
@@ -50,14 +83,7 @@
             Quality (optional)
           </label>
 
-          <input 
-            id="qualityInput" 
-            type="number" 
-            min="1" 
-            max="100" 
-            step="1"  
-            placeholder="Default:85"
-          >
+          <input id="qualityInput" type="number" min="1" max="100" step="1" placeholder="Default:85">
           <small>
             Enter a value between 1 and 100
           </small>
@@ -106,7 +132,7 @@
         <div id="autoResizeSection" hidden>
           <label>
             <input id="autoResizeInput" type="checkbox">
-              Allow automatic resizing if necessary
+            Allow automatic resizing if necessary
           </label>
           <small>
             Reduce image resolution if quality adjustment alone cannot achieve the requested file size.
@@ -167,6 +193,10 @@
               <option value="lanczos3">Lanczos3</option>
             </select>
           </div>
+
+          <div id="resolutionPreview" hidden>
+            <small id="resolutionPreviewText"></small>
+          </div>
         </fieldset>
 
         <div id="loadingSection" hidden>
@@ -183,4 +213,5 @@
   </main>
 
 </body>
+
 </html>

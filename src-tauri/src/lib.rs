@@ -7,24 +7,29 @@ mod models;
 struct AnalysisResult {
     file: analysis::FileInfo,
     conversion_options: Vec<models::ConversionOption>,
+    image_info: Option<models::ImageInfo>,
 }
 
 #[tauri::command]
-fn analyze_file(path: String) -> Result<AnalysisResult, String> {
-    let (file, header) = analysis::analyze_file(&path)?;
-    let options = conversion_hub::supported_conversions(&header);
+async fn analyze_file(path: String) -> Result<AnalysisResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        //general file info
+        let (file, data) = analysis::analyze_file(&path)?;
 
-    println!("File name: {}", file.name);
-    println!("File path: {}", file.path);
-    println!("File size: {} bytes", file.size);
-    println!("File extension: {}", file.extension);
-    println!("MIME type: {}", file.mime_type);
-    println!("Conversion options: {:?}", options);
+        //img-specific info
+        let image_info = analysis::analyze_image(&path, &data)?;
 
-    Ok(AnalysisResult {
-        file,
-        conversion_options: options,
+        //supported conversion options
+        let conversion_options = conversion_hub::supported_conversions(&data);
+
+        Ok(AnalysisResult {
+            file,
+            conversion_options,
+            image_info,
+        })
     })
+    .await
+    .map_err(|e| format!("Analysis task failed: {}", e))? 
 }
 
 #[tauri::command]

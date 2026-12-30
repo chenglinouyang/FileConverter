@@ -16,6 +16,16 @@ const convertButton = document.getElementById("convertButton");
 const fileName = document.getElementById("fileName");
 const fileDetails = document.getElementById("fileDetails");
 const output = document.getElementById("output");
+const imageInfoSection = document.getElementById("imageInfoSection");
+const imageResolution = document.getElementById("imageResolution");
+const imageMegapixels = document.getElementById("imageMegapixels");
+const imageAspectRatio = document.getElementById("imageAspectRatio");
+const imageColorType = document.getElementById("imageColorType");
+const imageChannels = document.getElementById("imageChannels");
+const imageBitDepth = document.getElementById("imageBitDepth");
+const imageBitsPerPixel = document.getElementById("imageBitsPerPixel");
+const imageAlpha = document.getElementById("imageAlpha");
+const imageMimeType = document.getElementById("imageMimeType");
 
 //Conversion settings
 const conversionForm = document.getElementById("conversionForm");
@@ -45,6 +55,7 @@ const autoResizeInput = document.getElementById("autoResizeInput");
 
 //application state
 let currentFile = null;
+let currentImageInfo = null;
 let conversionOptions = [];
 let busy = false;
 
@@ -102,6 +113,7 @@ async function handleLocalFile(path) {
   });
 
   currentFile = result.file;
+  currentImageInfo = result.image_info ?? null;
   conversionOptions = result.conversion_options;
 
   console.log(result);
@@ -118,6 +130,7 @@ async function handleLocalFile(path) {
     `${currentFile.extension.toUpperCase()} · ` +
     `${currentFile.size.toLocaleString()} bytes`;
 
+  displayImageInfo();
   //clear previous format options
   formatSelect.replaceChildren();
 
@@ -365,7 +378,10 @@ async function convertFile() {
 
 backButton.addEventListener("click", () => {
   currentFile = null;
+  currentImageInfo = null;
   conversionOptions = [];
+
+  imageInfoSection.hidden = true;
 
   conversionForm.reset();
 
@@ -524,4 +540,24 @@ function updateAutoResizeAvailability() {
   if(autoResizeSection.hidden) {
     autoResizeInput.checked = false;
   }
+}
+
+function displayImageInfo() {
+  imageInfoSection.hidden = currentImageInfo === null;
+
+  if (!currentImageInfo) {
+    return;
+  }
+
+  const info = currentImageInfo;
+
+  imageResolution.textContent = `${info.width} x ${info.height}`;
+  imageMegapixels.textContent = `${info.megapixels.toFixed(2)} MP`;
+  imageAspectRatio.textContent = info.aspect_ratio;
+  imageColorType.textContent = info.color_type;
+  imageChannels.textContent = info.channels;
+  imageBitDepth.textContent = `${info.bits_per_channel}-bit`;
+  imageBitsPerPixel.textContent = `${info.bits_per_pixel}-bit`;
+  imageAlpha.textContent = info.has_alpha ? "Yes" : "No";
+  imageMimeType.textContent = currentFile.mime_type;
 }

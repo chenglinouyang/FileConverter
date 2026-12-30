@@ -4,6 +4,8 @@ use std::fs;
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
+use ::image::{ImageReader, ImageDecoder};
+use crate::models::ImageInfo;
 
 #[derive(serde::Serialize)]
 pub struct FileInfo {
@@ -61,4 +63,63 @@ pub fn analyze_file(path: &str) -> Result<(FileInfo, Vec<u8>), String> {
     };
 
     Ok((info, header))
+}
+
+fn gcd(mut a: u32, mut b: u32) -> u32 {
+    while b != 0 {
+        let remainder = a % b;
+
+        a = b;
+        b = remainder;
+    }
+    a
+}
+
+fn calculate_aspect_ratio(width: u32, height: u32,) -> String {
+    if width == 0 || height == 0 {
+        return "Unknown".to_string();
+    }
+
+    let divisor = gcd(width, height);
+
+    format!("{}:{}", width/divisor, height/divisor)
+}
+
+pub fn analyze_image(path: &str, data: &[u8],) -> Result<Option<ImageInfo>, String> {
+    //determine whether the file is a supported image
+    let format = match ::image::guess_format(data) {
+        Ok(format) if format.reading_enabled() => format, 
+
+        _ => return Ok(None),
+    };
+
+    //open image and initialize its decoder. 
+    let mut reader = ImageReader::open(path).map_err(|e| e.to_string())?;
+
+    reader.set_format(format);
+
+    let decoder = reader.into_decoder().map_err(|e| e.to_string())?;
+
+    //retrieve image dimension and color info
+    let (width, height) = decoder.dimensions();
+    let color = decoder.color_type();
+    let channels = color.channel_count();
+    let bits_per_pixel = color.bits_per_pixel();
+    let bits_per_channel = bits_per_pixel / u16::from(channels);
+
+    //megapixel calculation
+    let megapixels = (width as f64 * height as f64) / 1_000_000.0;
+
+    Ok(Some(ImageInfo{
+        width, 
+        height,
+        megapixels,
+
+        aspect_ratio: calculate_aspect_ratio(width, height,),
+        color_type: format!("{:?}", color),
+        channels,
+        bits_per_channel,
+        bits_per_pixel,
+        has_alpha: color.has_alpha(),
+    }))
 }

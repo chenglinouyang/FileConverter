@@ -74,3 +74,16 @@ pub struct ConversionResult {
     pub output_width: u32,
     pub output_height: u32,
 }
+
+#[derive(Debug, Serialize)]
+pub struct ImageInfo {
+    pub width: u32,
+    pub height: u32,
+    pub megapixels: f64,
+    pub aspect_ratio: String,
+    pub color_type: String,
+    pub channels: u8,
+    pub bits_per_channel: u16,
+    pub bits_per_pixel: u16,
+    pub has_alpha: bool,
+}
