@@ -216,6 +216,20 @@ button:disabled {
   opacity: 0.8;
 }
 
+#progressText {
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+#loadingSection {
+  min-height: 40px;
+}
+
+#loadingSection .spinner {
+  flex-shrink: 0;
+}
+
 @keyframes spin {
   from {
     transform: rotate(0deg);

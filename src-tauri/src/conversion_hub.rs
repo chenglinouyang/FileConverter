@@ -23,7 +23,8 @@ pub fn supported_conversions(data: &[u8]) -> Vec<ConversionOption> {
 }
 
 pub fn convert(
-    settings: &ConversionSettings
+    settings: &ConversionSettings,
+    report: &dyn Fn(&str),
 ) -> Result<ConversionResult, String> {
-    converters::image::convert(settings)
+    converters::image::convert(settings, report)
 }

@@ -122,9 +122,12 @@ fn verify_lossless(
 }
 
 pub fn convert(
-    settings: &ConversionSettings
+    settings: &ConversionSettings,
+    report: &dyn Fn(&str),
 ) -> Result<ConversionResult, String> {
     //Determine the target image format
+    report("Validating conversion settings...");
+
     let target_format = ImageFormat::from_extension(
         &settings.target_format
     )
@@ -211,6 +214,8 @@ pub fn convert(
     
 
     // read and decode the original image
+    report("Decoding original image...");
+
     let img = ImageReader::open(&settings.input_path)
         .map_err(|e| e.to_string())?
         .with_guessed_format()
@@ -221,7 +226,17 @@ pub fn convert(
     //apply optional image resizing
     let img = match &settings.resize {
         Some(resize_settings) => {
-            resize_image(img, resize_settings)?
+            report("Resizing image...");
+
+            let resized = resize_image(img, resize_settings)?;
+
+            report(&format!(
+                "Image resized to {} x {}",
+                resized.width(),
+                resized.height()
+            ));
+
+            resized
         }
         None => img,
     };
@@ -229,6 +244,9 @@ pub fn convert(
     //search for an encoded image within the target size
     let (target_bytes, output_width, output_height) = match settings.target_size_bytes {
         Some(target_size) => {
+
+            report("Searching for suitable encoding quality...");
+
             let max_quality = settings.quality.unwrap_or(100);
             let speed = settings.speed.unwrap_or(4);
             let (bytes, width, height) = encode_with_auto_resize(
@@ -238,6 +256,7 @@ pub fn convert(
                 max_quality,
                 speed,
                 settings.allow_auto_resize,
+                report,
             )?;
             (Some(bytes), width, height)
         }
@@ -246,6 +265,8 @@ pub fn convert(
     };
 
     //create output file without overwritting original file
+    report("Creating output file...");
+
     let output_file = File::options()
         .write(true)
         .create_new(true)
@@ -257,11 +278,17 @@ pub fn convert(
     //Encode into the target format
     let result: Result<(), String> = if let Some(bytes) = target_bytes {
 
+        report("Writing encoded image...");
+
         //image already encoded to target size
         writer.write_all(&bytes).map_err(|e| e.to_string())
     } else {
 
-            match target_format {
+        report(&format!(
+            "Encoding image to {}...", settings.target_format.to_uppercase()
+        ));
+
+        match target_format {
             //JPEG quality control
             ImageFormat::Jpeg => {
                 encode_with_quality(
@@ -334,6 +361,9 @@ pub fn convert(
 
     let result = result.and_then(|_| {
         if settings.mode == ConversionMode::Lossless {
+
+            report("Verifying lossless pixel preservation...");
+
             verify_lossless(
                 &img,
                 &settings.output_path
@@ -350,6 +380,8 @@ pub fn convert(
     }
 
     //Retrieve output file size
+    report("Finalizing conversion...");
+
     let output_size = fs::metadata(&settings.output_path)
         .map_err(|e| e.to_string())?
         .len();
@@ -427,9 +459,17 @@ fn encode_to_target_size(
     target_size: u64,
     max_quality: u8,
     speed: u8,
+    report: &dyn Fn(&str),
 ) -> Result<Option<Vec<u8>>, String> {
     //trying the highest permitted quality 
     let mut buffer = Vec::new();
+
+    report(&format!(
+        "Testing quality {} at {} x {}...",
+        max_quality,
+        img.width(),
+        img.height()
+    )); 
 
     encode_with_quality(
         img, 
@@ -455,6 +495,13 @@ fn encode_to_target_size(
         let quality = low + (high - low) / 2;
         let mut buffer = Vec::new();
 
+        report(&format!(
+            "Testing quality {} at {} x {}...",
+            max_quality,
+            img.width(),
+            img.height()
+        )); 
+
         encode_with_quality(
             img, 
             &mut buffer, 
@@ -464,6 +511,13 @@ fn encode_to_target_size(
         )?;
 
         let size = buffer.len() as u64;
+
+        report(&format!(
+            "Quality {}: {:.2} KB / {:.2} KB target",
+            quality,
+            size as f64 / 1000.0,
+            target_size as f64 / 1000.0
+        )); 
 
         println!("Quality: {}, Size: {} bytes, Target: {} bytes", quality, size, target_size,);
 
@@ -488,6 +542,7 @@ fn encode_with_auto_resize(
     max_quality: u8,
     speed: u8,
     allow_auto_resize: bool,
+    report: &dyn Fn(&str),
 ) -> Result<(Vec<u8>, u32, u32), String> {
     //1st attempt: preserving the current resolution
     if let Some(buffer) = encode_to_target_size(
@@ -496,6 +551,7 @@ fn encode_with_auto_resize(
         target_size,
         max_quality,
         speed, 
+        report,
     )? {
         return Ok((
             buffer,
@@ -513,7 +569,7 @@ fn encode_with_auto_resize(
     let mut height = img.height();
 
     //Limit number of resizing attemps
-    for _ in 0..16 {
+    for attempt in 1..=16 {
         //reduce dimensions by approx 20%
         let new_width = ((width as u64 * 4) / 5).max(1) as u32;
         let new_height = ((height as u64 * 4) / 5).max(1) as u32;
@@ -532,6 +588,13 @@ fn encode_with_auto_resize(
             height
         );
 
+        report(&format!(
+            "Automatic resizing (attempt {}/16): {} x {}...",
+            attempt,
+            width,
+            height
+        ));
+
         //always resize from starting img
         let resized = img.resize_exact(
             width, 
@@ -546,6 +609,7 @@ fn encode_with_auto_resize(
             target_size,
             max_quality,
             speed,
+            report, 
         )? {
             return Ok((buffer, width, height));
         }

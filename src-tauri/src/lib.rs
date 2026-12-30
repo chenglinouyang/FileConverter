@@ -3,6 +3,8 @@ mod conversion_hub;
 mod converters;
 mod models;
 
+use tauri::{AppHandle, Emitter};
+
 #[derive(serde::Serialize)]
 struct AnalysisResult {
     file: analysis::FileInfo,
@@ -34,11 +36,23 @@ async fn analyze_file(path: String) -> Result<AnalysisResult, String> {
 
 #[tauri::command]
 async fn convert_file(
+    app: AppHandle,
     settings: models::ConversionSettings
 ) -> Result<models::ConversionResult, String> {
 
     tauri::async_runtime::spawn_blocking(move || {
-        conversion_hub::convert(&settings)
+
+        let report = |message: &str| {
+            if let Err(error) = app.emit(
+                "conversion-progress", message,
+            ) {
+                eprintln!("Failed to send progress: {}", error);
+            }
+        };
+
+        report("Preparing conversion...");
+
+        conversion_hub::convert(&settings, &report)
     })
     .await
     .map_err(|e| format!("Conversion task failed: {}", e))?

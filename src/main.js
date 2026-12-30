@@ -6,6 +6,7 @@ const { open, save } = window.__TAURI__.dialog;
 const dropScreen = document.getElementById("dropScreen");
 const conversionScreen = document.getElementById("conversionScreen");
 const loadingSection = document.getElementById("loadingSection");
+const progressText = document.getElementById("progressText");
 
 //buttons
 const dropZone = document.getElementById("dropZone");
@@ -369,14 +370,30 @@ async function convertFile() {
 
   console.log(settings);
 
-  output.textContent = "Converting file...";
+  output.textContent = "";
   loadingSection.hidden = false;
+
+  progressText.textContent = "Preparing conversion...";
+
+  //Register the progress event listener
+  const unlisten = await listen(
+    "conversion-progress", 
+    (event) => {
+      progressText.textContent = event.payload;
+    }
+  );
 
   const startTime = performance.now();
 
-  const result = await invoke("convert_file", {
-    settings: settings
-  });
+  let result;
+
+  try {
+    result = await invoke("convert_file", {
+      settings: settings
+    });
+  } finally {
+    unlisten();
+  }
 
   const endTime = performance.now();
 
@@ -442,7 +459,9 @@ async function runTask(task) {
     output.textContent = `Error: ${error}`;
   } finally {
     busy = false;
+
     loadingSection.hidden = true;
+    progressText.textContent = "Preparing conversion...";
 
     setBusyState(false);
   }
