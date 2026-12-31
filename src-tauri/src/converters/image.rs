@@ -3,6 +3,7 @@ use ::image::codecs::jpeg::JpegEncoder;
 use ::image::codecs::png::{PngEncoder, CompressionType, FilterType,};
 use ::image::codecs::avif::AvifEncoder;
 use ::image::imageops::FilterType as ResizeFilterType;
+use ::image::ImageEncoder;
 
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
@@ -15,6 +16,7 @@ use crate::models::{
     CompressionLevel,
     ResizeSettings,
     ResizeFilter,
+    ImageColorType,
 };
 
 fn format_capabilities(
@@ -60,6 +62,26 @@ fn format_capabilities(
         ImageFormat::Avif => Some(4),
         _ => None,
     };
+
+    let supported_color_types = match format {
+        ImageFormat::Png => vec![
+            ImageColorType::L8,
+            ImageColorType::La8,
+            ImageColorType::Rgb8,
+            ImageColorType::Rgba8,
+            ImageColorType::L16,
+            ImageColorType::La16,
+            ImageColorType::Rgb16,
+            ImageColorType::Rgba16,
+        ],
+
+        ImageFormat::Jpeg => vec! [
+            ImageColorType::L8,
+            ImageColorType::Rgb8,
+        ],
+
+        _ => vec! [],
+    };
     
     Some(ConversionOption { 
         target_format: extension,
@@ -75,6 +97,7 @@ fn format_capabilities(
             ImageFormat::Avif 
         ),
         supports_resize: true,
+        supported_color_types,
     })
 }
 
@@ -211,6 +234,17 @@ pub fn convert(
             return Err("Automatic resizing is not supported in lossless mode".to_string());
         }
     }
+
+    //validate color representation. 
+    if let Some(color_type) = settings.color_type {
+        if !capabilities.supported_color_types.contains(&color_type) {
+            return Err("Requested color type is not supported for this format".to_string());
+        }
+
+        if settings.mode == ConversionMode::Lossless {
+            return Err("Color conversion is not supported in lossless mode".to_string());
+        }
+    }
     
 
     // read and decode the original image
@@ -238,6 +272,20 @@ pub fn convert(
 
             resized
         }
+        None => img,
+    };
+
+    //apply optional color representation conversion
+    let img = match settings.color_type {
+        Some(color_type) => {
+            report(&format!(
+                "Converting color representation to {:?}...",
+                color_type
+            ));
+
+            convert_color_type(img, color_type)
+        }
+
         None => img,
     };
 
@@ -302,7 +350,7 @@ pub fn convert(
 
             //PNG compression control
             ImageFormat::Png => {
-                match settings.compression {
+                let encoder = match settings.compression {
                     Some(level) => {
                         let compression = match level {
                             CompressionLevel::Fast => CompressionType::Fast,
@@ -310,12 +358,27 @@ pub fn convert(
                             CompressionLevel::Best => CompressionType::Best,
                         };
 
-                        let encoder = PngEncoder::new_with_quality(&mut writer, compression, FilterType::Adaptive,);
-
-                        img.write_with_encoder(encoder).map_err(|e| e.to_string())
+                        PngEncoder::new_with_quality(
+                            &mut writer,
+                            compression,
+                            FilterType::Adaptive,
+                        )
                     }
 
-                    None => img.write_to(&mut writer, target_format).map_err(|e| e.to_string()),
+                    None => PngEncoder::new(&mut writer),
+                };
+
+                if settings.color_type.is_some() {
+                    encoder.write_image(
+                        img.as_bytes(),
+                        img.width(),
+                        img.height(),
+                        img.color().into(),
+                    )
+                    .map_err(|e| e.to_string())
+                } else {
+                    img.write_with_encoder(encoder)
+                        .map_err(|e| e.to_string())
                 }
             }
 
@@ -436,8 +499,16 @@ fn encode_with_quality(
 ) -> Result<(), String> {
     match format {
         ImageFormat::Jpeg => {
-            let mut encoder = JpegEncoder::new_with_quality(writer, quality);
-            encoder.encode_image(&img.to_rgb8()).map_err(|e| e.to_string())
+            let mut encoder =
+                JpegEncoder::new_with_quality(writer, quality);
+
+            if let Some(gray) = img.as_luma8() {
+                encoder.encode_image(gray)
+                    .map_err(|e| e.to_string())
+            } else {
+                encoder.encode_image(&img.to_rgb8())
+                    .map_err(|e| e.to_string())
+            }
         }
 
         ImageFormat::WebP => {
@@ -720,4 +791,41 @@ fn resize_image (
     };
 
     Ok(img.resize_exact(width,height,filter))
+}
+
+fn convert_color_type(
+    img: DynamicImage,
+    color_type: ImageColorType,
+) -> DynamicImage {
+    match color_type {
+        ImageColorType::L8 => {
+            DynamicImage::ImageLuma8(img.into_luma8())
+        }
+        ImageColorType::La8 => {
+            DynamicImage::ImageLumaA8(img.into_luma_alpha8())
+        }
+         ImageColorType::Rgb8 => {
+            DynamicImage::ImageRgb8(img.into_rgb8())
+        }
+
+        ImageColorType::Rgba8 => {
+            DynamicImage::ImageRgba8(img.into_rgba8())
+        }
+
+        ImageColorType::L16 => {
+            DynamicImage::ImageLuma16(img.into_luma16())
+        }
+
+        ImageColorType::La16 => {
+            DynamicImage::ImageLumaA16(img.into_luma_alpha16())
+        }
+
+        ImageColorType::Rgb16 => {
+            DynamicImage::ImageRgb16(img.into_rgb16())
+        }
+
+        ImageColorType::Rgba16 => {
+            DynamicImage::ImageRgba16(img.into_rgba16())
+        }
+    }
 }

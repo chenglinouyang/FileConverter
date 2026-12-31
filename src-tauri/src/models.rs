@@ -28,6 +28,19 @@ pub enum ResizeFilter {
     Lanczos3,
 }
 
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ImageColorType {
+    L8,
+    La8,
+    Rgb8,
+    Rgba8,
+    L16,
+    La16,
+    Rgb16,
+    Rgba16,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ResizeSettings {
     pub width: Option<u32>,
@@ -48,6 +61,7 @@ pub struct ConversionOption {
     pub default_speed: Option<u8>,
     pub supports_target_size: bool,
     pub supports_resize: bool,
+    pub supported_color_types: Vec<ImageColorType>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -64,6 +78,8 @@ pub struct ConversionSettings {
 
     #[serde(default)]
     pub allow_auto_resize:bool,
+
+    pub color_type: Option<ImageColorType>,
 }
 
 #[derive(Debug, Serialize)]

@@ -55,12 +55,25 @@ const aspectRatioInput = document.getElementById("aspectRatioInput");
 const resizeFilterSelect = document.getElementById("resizeFilterSelect");
 const autoResizeSection = document.getElementById("autoResizeSection");
 const autoResizeInput = document.getElementById("autoResizeInput");
+const colorTypeSection = document.getElementById("colorTypeSection");
+const colorTypeSelect = document.getElementById("colorTypeSelect");
 
 //application state
 let currentFile = null;
 let currentImageInfo = null;
 let conversionOptions = [];
 let busy = false;
+
+const colorTypeLabels = {
+  l8: "Grayscale (8-bit)",
+  la8: "Grayscale + Alpha (8-bit)",
+  rgb8: "RGB (8-bit)",
+  rgba8: "RGBA (8-bit)",
+  l16: "Grayscale (16-bit)",
+  la16: "Grayscale + Alpha (16-bit)",
+  rgb16: "RGB (16-bit)",
+  rgba16: "RGBA (16-bit)"
+};
 
 //click to select a file
 dropZone.addEventListener("click", () => {
@@ -176,7 +189,19 @@ function getSelectedOption() {
 
 function updateSettings() {
   const selected = getSelectedOption();
+  
+  colorTypeSelect.replaceChildren(new Option("Automatic", ""));
+  colorTypeSection.hidden = true;
 
+  for (const colorType of selected?.supported_color_types ?? []) {
+    colorTypeSelect.add(
+      new Option(
+        colorTypeLabels[colorType] ?? colorType,
+        colorType
+      )
+    );
+  }
+ 
   speedInput.value = "";
   speedSection.hidden = selected?.default_speed == null;
   speedInput.placeholder = selected?.default_speed != null
@@ -276,6 +301,7 @@ function updateQuality() {
 
   updateResizeAvailability();
   updateAutoResizeAvailability();
+  updateColorAvailability();
 }
 
 targetSizeInput.addEventListener("input", updateQuality);
@@ -365,7 +391,13 @@ async function convertFile() {
     allow_auto_resize: 
       targetSizeBytes !== null &&
       !autoResizeSection.hidden && 
-      autoResizeInput.checked
+      autoResizeInput.checked,
+
+    color_type:
+      colorTypeSection.hidden ||
+      colorTypeSelect.value === ""
+        ? null
+        : colorTypeSelect.value,
   };
 
   console.log(settings);
@@ -478,6 +510,7 @@ function setBusyState(isBusy) {
   compressionSelect.disabled = isBusy;
   speedInput.disabled = isBusy;
   targetSizeInput.disabled = isBusy;
+  colorTypeSelect.disabled = isBusy;
 
   convertButton.textContent = isBusy 
     ? "Processing..."
@@ -697,4 +730,16 @@ function displayImageInfo() {
   imageBitsPerPixel.textContent = `${info.bits_per_pixel}-bit`;
   imageAlpha.textContent = info.has_alpha ? "Yes" : "No";
   imageMimeType.textContent = currentFile.mime_type;
+}
+
+function updateColorAvailability() {
+  const selected = getSelectedOption();
+
+  colorTypeSection.hidden =
+    !selected?.supported_color_types?.length ||
+    modeSelect.value === "lossless";
+
+  if (colorTypeSection.hidden) {
+    colorTypeSelect.value = "";
+  }
 }
