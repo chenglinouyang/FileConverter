@@ -57,6 +57,10 @@ const autoResizeSection = document.getElementById("autoResizeSection");
 const autoResizeInput = document.getElementById("autoResizeInput");
 const colorTypeSection = document.getElementById("colorTypeSection");
 const colorTypeSelect = document.getElementById("colorTypeSelect");
+const backgroundSection = document.getElementById("backgroundSection");
+const backgroundModeSelect = document.getElementById("backgroundModeSelect");
+const backgroundColorSection = document.getElementById("backgroundColorSection");
+const backgroundColorInput = document.getElementById("backgroundColorInput");
 
 //application state
 let currentFile = null;
@@ -75,19 +79,12 @@ const colorTypeLabels = {
   rgba16: "RGBA (16-bit)"
 };
 
-//click to select a file
-dropZone.addEventListener("click", () => {
-  runTask(async () => {
-    const path = await open({
-      multiple: false,
-      directory: false
-    });
-
-    if (path) {
-      await handleLocalFile(path);
-    }
-  });
-});
+const opaqueColorTypes = [
+    "l8",
+    "rgb8",
+    "l16",
+    "rgb16"
+];
 
 //drag enters
 listen("tauri://drag-enter", () => {
@@ -173,6 +170,8 @@ async function handleLocalFile(path) {
   output.textContent = "";
 }
 
+//event listerners
+
 formatSelect.addEventListener("change", updateSettings);
 modeSelect.addEventListener("change", updateQuality);
 widthInput.addEventListener("input", updateResolutionPreview);
@@ -180,6 +179,56 @@ heightInput.addEventListener("input", updateResolutionPreview);
 percentageInput.addEventListener("input", updateResolutionPreview);
 aspectRatioInput.addEventListener("change", updateResolutionPreview);
 autoResizeInput.addEventListener("change", updateResolutionPreview);
+
+colorTypeSelect.addEventListener(
+  "change",
+  updateBackgroundAvailability
+);
+
+backgroundModeSelect.addEventListener(
+  "change",
+  updateBackgroundAvailability
+);
+
+targetSizeInput.addEventListener("input", updateQuality);
+
+conversionForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+
+  runTask(convertFile);
+});
+
+backButton.addEventListener("click", () => {
+  currentFile = null;
+  currentImageInfo = null;
+  conversionOptions = [];
+
+  imageInfoSection.hidden = true;
+
+  conversionForm.reset();
+
+  output.textContent = "";
+
+  conversionScreen.hidden = true;
+  dropScreen.hidden = false;
+});
+
+resizeMethod.addEventListener("change", updateResizeControls);
+
+//click to select a file
+dropZone.addEventListener("click", () => {
+  runTask(async () => {
+    const path = await open({
+      multiple: false,
+      directory: false
+    });
+
+    if (path) {
+      await handleLocalFile(path);
+    }
+  });
+});
+
 
 function getSelectedOption() {
   return conversionOptions.find(option =>
@@ -228,6 +277,12 @@ function updateSettings() {
   percentageInput.value = "";
   aspectRatioInput.checked = true;
   resizeFilterSelect.value = "";
+
+  backgroundModeSelect.value = "discard";
+  backgroundColorInput.value = "#ffffff";
+
+  backgroundSection.hidden = true;
+  backgroundColorSection.hidden = true;
 
   updateResizeControls(); 
 
@@ -303,14 +358,6 @@ function updateQuality() {
   updateAutoResizeAvailability();
   updateColorAvailability();
 }
-
-targetSizeInput.addEventListener("input", updateQuality);
-
-conversionForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-
-  runTask(convertFile);
-});
 
 async function convertFile() {
   const selected = getSelectedOption();
@@ -398,6 +445,12 @@ async function convertFile() {
       colorTypeSelect.value === ""
         ? null
         : colorTypeSelect.value,
+
+    background_color:
+      !backgroundSection.hidden &&
+      backgroundModeSelect.value === "blend"
+        ? backgroundColorInput.value
+        : null,
   };
 
   console.log(settings);
@@ -460,21 +513,6 @@ async function convertFile() {
     `Saved to: ${result.output_path}`;
 }
 
-backButton.addEventListener("click", () => {
-  currentFile = null;
-  currentImageInfo = null;
-  conversionOptions = [];
-
-  imageInfoSection.hidden = true;
-
-  conversionForm.reset();
-
-  output.textContent = "";
-
-  conversionScreen.hidden = true;
-  dropScreen.hidden = false;
-});
-
 async function runTask(task) {
   if (busy) {
     return;
@@ -519,6 +557,9 @@ function setBusyState(isBusy) {
   resizeSection.disabled = isBusy;
 
   autoResizeInput.disabled = isBusy;
+
+  backgroundModeSelect.disabled = isBusy;
+  backgroundColorInput.disabled = isBusy;
 }
 
 function updateResizeControls() {
@@ -543,8 +584,6 @@ function updateResizeControls() {
 
   updateResolutionPreview();
 }
-
-resizeMethod.addEventListener("change", updateResizeControls);
 
 function updateResizeAvailability() {
   const selected = getSelectedOption();
@@ -742,4 +781,30 @@ function updateColorAvailability() {
   if (colorTypeSection.hidden) {
     colorTypeSelect.value = "";
   }
+
+  updateBackgroundAvailability();
+}
+
+function updateBackgroundAvailability() {
+  const selected = getSelectedOption();
+
+  const opaqueColor = opaqueColorTypes.includes(colorTypeSelect.value);
+
+  backgroundSection.hidden = 
+    !currentImageInfo?.has_alpha ||
+    !selected?.supports_background ||
+    modeSelect.value === "lossless" ||
+    (
+      !selected?.background_on_auto_color &&
+      !opaqueColor
+    );
+  
+  if (backgroundSection.hidden) {
+    backgroundModeSelect.value = "discard";
+    backgroundColorInput.value = "#ffffff";
+  }
+
+  backgroundColorSection.hidden = 
+    backgroundSection.hidden || 
+    backgroundModeSelect.value !== "blend";
 }

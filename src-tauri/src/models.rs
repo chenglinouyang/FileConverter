@@ -62,6 +62,8 @@ pub struct ConversionOption {
     pub supports_target_size: bool,
     pub supports_resize: bool,
     pub supported_color_types: Vec<ImageColorType>,
+    pub supports_background: bool,
+    pub background_on_auto_color: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -80,6 +82,7 @@ pub struct ConversionSettings {
     pub allow_auto_resize:bool,
 
     pub color_type: Option<ImageColorType>,
+    pub background_color: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

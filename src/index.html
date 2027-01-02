@@ -93,6 +93,40 @@
           </small>
         </div>
 
+        <div id="backgroundSection" hidden>
+          <label for="backgroundModeSelect">
+            Transparency handling
+          </label>
+
+          <select id="backgroundModeSelect">
+            <option value="discard">
+              Discard alpha channel
+            </option>
+
+            <option value="blend">
+              Blend with background
+            </option>
+          </select>
+
+          <div id="backgroundColorSection" hidden>
+            <label for="backgroundColorInput">
+              Background color
+            </label>
+
+            <input
+              id="backgroundColorInput"
+              type="color"
+              value="#ffffff"
+            >
+          </div>
+
+          <small>
+              Blending replaces transparent and partially
+              transparent pixels with an opaque background.
+          </small>
+      </div>
+        
+
         <div id="qualitySection" hidden>
           <label for="qualityInput">
             Quality (optional)
@@ -142,16 +176,15 @@
           <small>
             Automatically adjusts encoding quality to fit within the specified file size.
           </small>
-        </div>
-
-        <div id="autoResizeSection" hidden>
-          <label>
-            <input id="autoResizeInput" type="checkbox">
-            Allow automatic resizing if necessary
-          </label>
-          <small>
-            Reduce image resolution if quality adjustment alone cannot achieve the requested file size.
-          </small>
+          <div id="autoResizeSection" hidden>
+            <label>
+              <input id="autoResizeInput" type="checkbox">
+              Allow automatic resizing if necessary
+            </label>
+            <small>
+              Reduce image resolution if quality adjustment alone cannot achieve the requested file size.
+            </small>
+          </div>
         </div>
 
         <fieldset id="resizeSection" hidden>

@@ -4,6 +4,7 @@ use ::image::codecs::png::{PngEncoder, CompressionType, FilterType,};
 use ::image::codecs::avif::AvifEncoder;
 use ::image::imageops::FilterType as ResizeFilterType;
 use ::image::ImageEncoder;
+use ::image::{ImageBuffer, Rgb};
 
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
@@ -98,6 +99,11 @@ fn format_capabilities(
         ),
         supports_resize: true,
         supported_color_types,
+        supports_background: matches!(
+            format,
+            ImageFormat::Png | ImageFormat::Jpeg
+        ),
+        background_on_auto_color: format == ImageFormat::Jpeg,
     })
 }
 
@@ -246,6 +252,35 @@ pub fn convert(
         }
     }
     
+    //validate background settings
+    let background = match settings.background_color.as_deref() {
+        Some(color) => {
+            if !capabilities.supports_background {
+                return Err("Background replacement is not supported for this format".to_string());
+            }
+
+            if settings.mode == ConversionMode::Lossless {
+                return Err("Background replacement is not supported in lossless mode".to_string());
+            }
+
+            let opaque_color = matches!(
+                settings.color_type,
+                Some(
+                    ImageColorType::L8 |
+                    ImageColorType::Rgb8 |
+                    ImageColorType::L16 |
+                    ImageColorType::Rgb16
+                )
+            );
+
+            if !capabilities.background_on_auto_color && !opaque_color {
+                return Err("Select a color representation without an alpha channel".to_string());
+            }
+
+            Some(parse_background_color(color)?)
+        }
+        None => None, 
+    };
 
     // read and decode the original image
     report("Decoding original image...");
@@ -256,6 +291,20 @@ pub fn convert(
         .map_err(|e| e.to_string())?
         .decode()
         .map_err(|e| e.to_string())?;
+
+    //apply optional background replacement
+    let img = match background {
+        Some(color) => {
+            if !img.color().has_alpha() {
+                return Err("The original image has no alpha channel".to_string());
+            }
+            report("Blending image with background...");
+
+            flatten_transparency(img, color)
+        }
+
+        None => img,
+    };
 
     //apply optional image resizing
     let img = match &settings.resize {
@@ -568,7 +617,7 @@ fn encode_to_target_size(
 
         report(&format!(
             "Testing quality {} at {} x {}...",
-            max_quality,
+            quality,
             img.width(),
             img.height()
         )); 
@@ -828,4 +877,80 @@ fn convert_color_type(
             DynamicImage::ImageRgba16(img.into_rgba16())
         }
     }
+}
+
+fn parse_background_color(color: &str,) -> Result<[u16; 3], String> {
+    let hex = color.strip_prefix('#').ok_or("Background color must begin with #")?;
+    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Background color must use #RRGGBB format".to_string());
+    }
+    let value = u32::from_str_radix(hex, 16).map_err(|_| "Invalid background color".to_string())?;
+    
+    let red = ((value >> 16) & 255) as u16;
+    let green = ((value >> 8) & 255) as u16;
+    let blue = (value & 255) as u16;
+
+    Ok([
+        red * 257,
+        green * 257,
+        blue * 257,
+    ])
+}
+
+fn blend_channel(
+    foreground: u16,
+    background: u16,
+    alpha: u16,
+) -> u16 {
+    let alpha = alpha as u64;
+    let max = 65535_u64;
+
+    let foreground = foreground as u64;
+    let background = background as u64;
+
+    let result = foreground * alpha + background * (max - alpha);
+
+    ((result + max / 2) / max) as u16
+}
+
+fn flatten_transparency(
+    img: DynamicImage, 
+    background: [u16; 3],
+) -> DynamicImage {
+    let rgba = img.into_rgba16();
+
+    let width = rgba.width();
+    let height = rgba.height();
+
+    let flattened = ImageBuffer::from_fn(
+        width, 
+        height,
+        |x, y| {
+            let pixel = rgba.get_pixel(x,y);
+
+            let alpha = pixel[3];
+
+            Rgb([
+                blend_channel(
+                    pixel[0],
+                    background[0],
+                    alpha,
+                ),
+
+                blend_channel(
+                    pixel[1],
+                    background[1],
+                    alpha,
+                ),
+
+                blend_channel(
+                    pixel[2],
+                    background[2],
+                    alpha,
+                ),
+            ])
+        },
+    );
+
+    DynamicImage::ImageRgb16(flattened)
 }
